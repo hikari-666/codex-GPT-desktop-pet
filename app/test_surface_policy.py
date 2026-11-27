@@ -25,7 +25,9 @@ class SurfaceSettingsTests(unittest.TestCase):
 
 
 class SurfaceUiTests(unittest.TestCase):
-    setUp=fixture.InteractionTests.setUp
+    def setUp(self):
+        motion=patch('settings_controls._system_motion_enabled',return_value=True);motion.start();self.addCleanup(motion.stop)
+        fixture.InteractionTests.setUp(self)
     tearDown=fixture.InteractionTests.tearDown
 
     def test_offscreen_layer_settings_and_focus_keep_layers_in_sync(self):

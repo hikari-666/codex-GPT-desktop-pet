@@ -497,7 +497,7 @@ class EnhancedPet(Pet):
     def position_bubble(self):
         if not self.enhanced_ready:return super().position_bubble()
         self.bubble.move(self.bubble.attached_geometry(self,self.bubble.size()).topLeft())
-        if self.bubble.enabled and self.isVisible() and self.windowFlags()&Qt.WindowType.WindowStaysOnTopHint and self.can_raise_bubble():
+        if self.bubble.display_requested() and self.isVisible() and self.windowFlags()&Qt.WindowType.WindowStaysOnTopHint and self.can_raise_bubble():
             self.bubble.raise_()
 
     def can_raise_bubble(self):

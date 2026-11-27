@@ -8,6 +8,78 @@ from roaming import WalkPlan
 import test_edge_dock as fixture
 
 class AutonomousBoundaryTests(unittest.TestCase):
+    @staticmethod
+    def pet():
+        from types import SimpleNamespace
+        route=SimpleNamespace(pending_start=False,paused_until=None,queue=[])
+        pet=SimpleNamespace(
+            isVisible=lambda:True,dragging=False,throwing=False,walking=False,
+            next_chain=0,buffer_until=0,status_hold=0,roaming=route,
+            settings=dict(status_actions=False,random_interval=10,action_gap=1,no_move=False,wander_horizontal_only=True),
+            random_actions=True,wandering=True,variants=[],idles=[],manifest={})
+        pet.requested=[]
+        def start_walk(kind=None):pet.requested.append(kind);pet.walking=True
+        pet.start_walk=start_walk
+        return pet
+    def test_walk_uses_exact_thirty_percent_gate(self):
+        from desktop import DesktopPet
+        pet=self.pet()
+        with patch('desktop.random.random',return_value=.299),patch('desktop.random.choices',return_value=['flight']) as choices:
+            self.assertTrue(DesktopPet.autonomous_boundary(pet,10));choices.assert_called_once_with(('flight','walk','run'),weights=(27,.5,2.5))
+        self.assertEqual(pet.requested,['flight'])
+        for expected in ('flight','walk','run'):
+            pet=self.pet()
+            with patch('desktop.random.random',return_value=.299),patch('desktop.random.choices',return_value=[expected]) as pick:
+                self.assertTrue(DesktopPet.autonomous_boundary(pet,10))
+            pick.assert_called_once_with(('flight','walk','run'),weights=(27,.5,2.5))
+            self.assertEqual(pet.requested,[expected])
+        pet=self.pet()
+        with patch('desktop.random.random',side_effect=[.30]) as gate,patch('desktop.random.choices',return_value=['idle']) as choices:
+            self.assertFalse(DesktopPet.autonomous_boundary(pet,10));choices.assert_called_once()
+            self.assertEqual(gate.call_count,1)
+        self.assertFalse(pet.walking)
+    def test_requested_action_weights_preserve_move_gate_and_split_remaining_categories(self):
+        from desktop import MOVE_CHANCE,MOVE_KIND_WEIGHTS,RANDOM_ACTION_WEIGHTS,RANDOM_VARIANT_SHARE,random_variant_weights
+        names=['龙族契约','幼龙吐息','宝藏收藏']+[f'普通动作{i}' for i in range(17)]
+        weights=random_variant_weights([dict(name=name) for name in names])
+        self.assertAlmostEqual(MOVE_CHANCE,.30)
+        self.assertEqual(MOVE_KIND_WEIGHTS,(27,.5,2.5))
+        for weight,expected in zip(MOVE_KIND_WEIGHTS,(.27,.005,.025)):
+            self.assertAlmostEqual(MOVE_CHANCE*weight/sum(MOVE_KIND_WEIGHTS),expected)
+        self.assertEqual(RANDOM_ACTION_WEIGHTS,(2,1,7))
+        self.assertAlmostEqual(RANDOM_VARIANT_SHARE,.49)
+        self.assertAlmostEqual(sum(weights),1)
+        for name,expected in (('龙族契约',.0525),('幼龙吐息',.0875),('宝藏收藏',.0525)):
+            index=names.index(name);self.assertAlmostEqual(RANDOM_VARIANT_SHARE*weights[index],expected)
+        ordinary=RANDOM_VARIANT_SHARE*weights[names.index('普通动作0')]
+        self.assertAlmostEqual(ordinary,.0175)
+    def test_seeded_decisions_match_requested_probabilities(self):
+        from collections import Counter
+        from random import Random
+        from desktop import DesktopPet
+        pet=self.pet();counts=Counter();pet.walk_direction=1
+        pet.manifest={'turnAnimations':[{'name':'turn'}]}
+        pet.variants=[{'name':name} for name in ['幼龙吐息','龙族契约','宝藏收藏']+[f'普通动作{i}' for i in range(17)]]
+        def start_walk(kind):counts[kind]+=1;pet.walking=True
+        def play(item,mode):counts[mode]+=1;return True
+        pet.start_walk=start_walk;pet.play=play
+        pet.choose=lambda item:counts.update([item['name']])
+        total=100000
+        with patch('desktop.random',Random(20261121)):
+            for _ in range(total):
+                pet.walking=False;pet.next_chain=0
+                if not DesktopPet.autonomous_boundary(pet,10):counts['idle']+=1
+        expected={'flight':.27,'walk':.005,'run':.025,'idle':.14,'turn':.07,
+                  '幼龙吐息':.0875,'龙族契约':.0525,'宝藏收藏':.0525}
+        expected.update({f'普通动作{i}':.0175 for i in range(17)})
+        self.assertEqual(sum(counts.values()),total)
+        for kind,share in expected.items():
+            self.assertAlmostEqual(counts[kind]/total,share,delta=.004,msg=kind)
+    def test_walk_gate_is_skipped_when_roaming_is_disabled(self):
+        from desktop import DesktopPet
+        pet=self.pet();pet.wandering=False
+        with patch('desktop.random.random') as gate,patch('desktop.random.choices',return_value=['idle']):
+            self.assertFalse(DesktopPet.autonomous_boundary(pet,10));gate.assert_not_called()
     def test_settings_blocks_resume_without_starving_idle_actions(self):
         from types import SimpleNamespace
         from desktop import DesktopPet

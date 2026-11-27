@@ -15,7 +15,7 @@ def size_text(value):
 
 class UpdatePanel(QWidget):
     def __init__(self,controller,parent=None):
-        """连接共享更新状态，并解释当前平台允许安装的资源"""
+        """连接共享更新状态，保留版本检查和更新说明，不提供安装入口"""
         super().__init__(parent);self.controller=controller;self.setObjectName('app_update_panel')
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(6)
         self.version=QLabel();self.version.setWordWrap(True);set_theme_style(self.version,f'font-size:12px;font-weight:500;color:{PRIMARY};');layout.addWidget(self.version)
@@ -25,7 +25,6 @@ class UpdatePanel(QWidget):
         self.amount=QLabel();set_theme_style(self.amount,f'font-size:11px;font-weight:500;color:{MUTED};');layout.addWidget(self.amount)
         self.package=QLabel();self.package.setWordWrap(True);set_theme_style(self.package,f'font-size:11px;font-weight:500;color:{MUTED};');layout.addWidget(self.package)
         row=QHBoxLayout();self.check=QPushButton('检查更新');self.check.setObjectName('check_app_update');self.check.clicked.connect(controller.check);row.addWidget(self.check)
-        self.install=QPushButton('下载并安装');self.install.setObjectName('install_app_update');self.install.setProperty('role','primary');self.install.clicked.connect(controller.download_install);row.addWidget(self.install)
         self.cancel=QPushButton('暂停下载');self.cancel.clicked.connect(controller.cancel);row.addWidget(self.cancel);layout.addLayout(row)
         self.details_button=QPushButton('查看更新内容');self.details_button.setCheckable(True);layout.addWidget(self.details_button)
         set_theme_style(self.details_button,'QPushButton{background:#e8dff0;color:#75618d;border:0;border-radius:7px;padding:6px 9px;}QPushButton:hover,QPushButton:checked:hover{background:#ded2e7;}QPushButton:checked{background:#e8dff0;}QPushButton:pressed{background:#d6c5ed;}')
@@ -37,14 +36,13 @@ class UpdatePanel(QWidget):
             note.setWordWrap(True);set_theme_style(note,f'font-size:11px;color:{MUTED};');layout.addWidget(note)
         controller.changed.connect(self.set_state);self.set_state(controller.snapshot())
     def set_state(self,state):
-        """更新状态只展示当前平台允许执行的下载操作"""
+        """刷新版本信息和进度，不因发现新版重新生成安装入口"""
         self.state=state;phase=state['phase'];busy=self.controller.job is not None
-        program_supported=state['program_supported'];compatible=program_supported or state.get('package_kind')=='animation'
+        program_supported=state['program_supported']
         self.version.setText('当前 '+state['current']+('    公开版 '+state['latest'] if state.get('latest') else ''))
-        self.status.setText(state['message']);self.check.setEnabled(not busy and phase not in ('installing','pending'));self.check.setText('检查中…' if phase=='checking' else '检查更新' if program_supported else '检查动画更新')
+        self.status.setText('发现新版本，可查看更新内容' if phase=='available' else state['message']);self.check.setEnabled(not busy and phase not in ('installing','pending'));self.check.setText('检查中…' if phase=='checking' else '检查更新' if program_supported else '检查动画更新')
         from app_updates import version_tuple
         newer=bool(state.get('latest')) and version_tuple(state['latest'])>version_tuple(state['current'])
-        self.install.setVisible(compatible and newer and not busy and phase not in ('installing','pending'));self.install.setEnabled(compatible and not busy);self.install.setText(('继续下载' if phase=='cancelled' else '下载并安装') if program_supported else ('继续下载动画' if phase=='cancelled' else '下载动画'))
         downloading=phase in ('materials','downloading','verifying','extracting','ready');self.cancel.setVisible(busy and downloading);self.cancel.setEnabled(not self.controller.job.cancel.is_set() if busy else True)
         self.progress.setVisible(downloading or phase=='cancelled');self.amount.setVisible(downloading or phase=='cancelled' or newer)
         total=state.get('total',0);n=state.get('downloaded',0);self.progress.setValue(round(1000*n/max(1,total)))

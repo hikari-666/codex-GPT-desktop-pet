@@ -120,8 +120,8 @@ class SurfaceState:
                         'live_rate':getattr(bubble,'live_rate_card',None)}
             for index,widget in enumerate(getattr(bubble,'_header_actions',[])):
                 if not valid_widget(widget):continue
-                action={'bubble_report':1,'bubble_compact':2,'bubble_details':3}.get(widget.objectName())
-                if action is None:action={'刷新':0,'数据':1,'收起':2,'详情':3,'收回':3}.get(widget.property('headerActionHint'),index)
+                action={'bubble_report':1,'bubble_close':2,'bubble_details':3}.get(widget.objectName())
+                if action is None:action={'刷新':0,'数据':1,'关闭':2,'详情':3,'收回':3}.get(widget.property('headerActionHint'),index)
                 candidates['action_'+str(action)]=widget
             candidates={key:widget for key,widget in candidates.items() if valid_widget(widget)}
             owners.update(candidates)

@@ -82,23 +82,27 @@ class WalkPlan:
     wait_factor:float=1.
     mode:str='edge'
     reason:str=''
+    movement_kind:str|None=None
 
-def plan(position,home,area,footprint,settings,uniform,foreground=None):
+def plan(position,home,area,footprint,settings,uniform,foreground=None,movement_kind=None):
     mode=settings.get('wander_mode','edge');mode=mode if mode in MODES else 'edge'
     bounds=legal_bounds(area,footprint);protected=inflate(center_rect(area,footprint),footprint)
     if bounds is None:return WalkPlan((),protected,mode=mode,reason='当前屏幕空间不足')
-    horizontal=settings.get('wander_horizontal_only',True);amount=max(.1,min(1,settings.get('move_range',1.)))
+    horizontal=(movement_kind in ('walk','run') if movement_kind else settings.get('wander_horizontal_only',True));amount=max(.1,min(1,settings.get('move_range',1.)))
     obstacles=[protected];wait=2.4 if mode=='side' else 1.
     if mode=='window' and foreground:
         x,y,w,h=area;l,t,r,b=foreground
         overlap=max(0,min(x+w,r)-max(x,l))*max(0,min(y+h,b)-max(y,t))
         if overlap<w*h*.85:obstacles.append(inflate(foreground,footprint,12))
     active=bounds
+    outside_zone=False
     if mode=='zone':
         z=clean_zone(settings.get('wander_zone'));x,y,w,h=area
         zone=(x+z[0]*w,y+z[1]*h,(z[2]-z[0])*w,(z[3]-z[1])*h)
         active=legal_bounds(zone,footprint)
         if active is None:return WalkPlan((),protected,mode=mode,reason='活动区放不下人物和跟随面板')
+        outside_zone=not (active[0]<=position[0]<=active[2] and active[1]<=position[1]<=active[3])
+        if outside_zone:horizontal=False
         # The explicitly drawn area takes priority in free mode. Horizontal
         # mode still never chooses a stop in the visual center.
         if not horizontal:obstacles=[]
@@ -139,14 +143,23 @@ def plan(position,home,area,footprint,settings,uniform,foreground=None):
     candidates=[p for p in candidates if distance(position,p)>16 and abs(p[0]-position[0])<=reach_x+1 and abs(p[1]-position[1])<=reach_y+1 and not any(contains(p,o) for o in obstacles)]
     # If a manually moved pet starts outside its chosen area, allow one entry
     # journey instead of silently moving the area or teleporting the pet.
-    if mode=='zone' and not (l<=position[0]<=r and t<=position[1]<=b):candidates=[clamp(position,active)]
+    if outside_zone:candidates=[clamp(position,active)]
     groups=[[p for p in candidates if abs(p[0]-position[0])>=abs(p[1]-position[1])],[p for p in candidates if abs(p[0]-position[0])<abs(p[1]-position[1])]]
-    groups=[g for g in groups if g]
+    effective_kind='walk' if outside_zone else movement_kind
+    if movement_kind=='flight' and not outside_zone:
+        vertical=groups[1]
+        third=(b-t)/3
+        if position[1]<t+third:vertical=[p for p in vertical if p[1]>=b-third]
+        elif position[1]>b-third:vertical=[p for p in vertical if p[1]<=t+third]
+        groups=[vertical] if vertical else []
+    else:groups=[g for g in groups if g]
     if not groups:return WalkPlan((),protected,mode=mode,reason='没有合适的边缘落点')
-    choice=min(len(groups)-1,int(uniform(0,len(groups))))
-    for group in groups[choice:]+groups[:choice]:
+    if movement_kind!='flight':
+        choice=min(len(groups)-1,int(uniform(0,len(groups))))
+        groups=groups[choice:]+groups[:choice]
+    for group in groups:
         offset=min(len(group)-1,int(uniform(0,len(group))))
         for target in group[offset:]+group[:offset]:
             points=path_between(position,target,bounds,obstacles)
-            if points:return WalkPlan(tuple(points),protected,False,wait,mode)
+            if points:return WalkPlan(tuple(points),protected,False,wait,mode,movement_kind=effective_kind)
     return WalkPlan((),protected,mode=mode,reason='当前路线被窗口或面板占位挡住')

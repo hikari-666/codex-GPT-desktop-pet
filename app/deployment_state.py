@@ -2,8 +2,15 @@
 import base64,hashlib,json,os,shutil,subprocess,time,uuid
 from pathlib import Path
 
+def replace_file(source,destination):
+    try:os.replace(source,destination)
+    except OSError as error:
+        if getattr(error,'winerror',None)!=17:raise
+        # Packaged Python may virtualize temporary files created in shell folders.
+        shutil.copyfile(source,destination);os.unlink(source)
+
 def atomic(path,value):
-    path=Path(path);temp=path.with_suffix('.tmp');temp.write_text(json.dumps(value,ensure_ascii=False),encoding='utf-8');os.replace(temp,path)
+    path=Path(path);temp=path.with_suffix('.tmp');temp.write_text(json.dumps(value,ensure_ascii=False),encoding='utf-8');replace_file(temp,path)
 
 def entry_paths(root,system):
     paths=[Path(root)/'installations.json']
@@ -14,7 +21,7 @@ def entry_paths(root,system):
             if ctypes.windll.shell32.SHGetFolderPathW(None,csidl,None,0,buffer):raise OSError('无法确定快捷方式目录')
             return Path(buffer.value)
         desktop=folder(16);start=folder(11);startup=folder(7)
-        paths.extend([desktop/'白龙桌宠增强版.lnk',desktop/'白龙桌宠.lnk',start/'Programs/白龙桌宠增强版.lnk',startup/'BailongEnhanced.vbs',startup/'白龙桌宠增强版.lnk',startup/'BailongCodexSync.vbs',startup/'BailongCodexSync.lnk'])
+        paths.extend([desktop/'桌宠-小龙娘.lnk',desktop/'白龙桌宠增强版.lnk',desktop/'白龙桌宠.lnk',start/'Programs/白龙桌宠增强版.lnk',startup/'BailongEnhanced.vbs',startup/'白龙桌宠增强版.lnk',startup/'BailongCodexSync.vbs',startup/'BailongCodexSync.lnk'])
     return paths
 
 REGISTRY=r'Software\Microsoft\Windows\CurrentVersion\Uninstall\BailongEnhanced'
@@ -50,7 +57,7 @@ def restore_entries(root,snapshot,system):
         if value is None:path.unlink(missing_ok=True)
         else:
             path.parent.mkdir(parents=True,exist_ok=True);temp=path.with_name(path.name+'.restore.tmp')
-            temp.write_bytes(base64.b64decode(value,validate=True));os.replace(temp,path)
+            temp.write_bytes(base64.b64decode(value,validate=True));replace_file(temp,path)
     if system:
         import winreg
         old=snapshot['registry']

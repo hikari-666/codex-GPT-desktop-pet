@@ -20,6 +20,7 @@ def frame(canvas,pixmap,pos):
 
 class HandoffTests(unittest.TestCase):
     def setUp(self):
+        motion=patch('settings_controls._system_motion_enabled',return_value=True);motion.start();self.addCleanup(motion.stop)
         self.b=CompactBubble();self.b.move(10000,10000);self.b.show();APP.processEvents()
         self.b.status_indicator.clock=lambda:0.
     def tearDown(self):

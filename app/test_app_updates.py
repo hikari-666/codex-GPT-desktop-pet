@@ -5,7 +5,7 @@ import unittest,io,json,hashlib,tempfile,zipfile,threading,time
 from pathlib import Path
 from dataclasses import replace
 from unittest.mock import patch
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QPushButton
 from app_updates import *
 from update_controller import UpdateController
 from update_widgets import UpdatePanel
@@ -185,7 +185,24 @@ class ControllerTests(unittest.TestCase):
             c=UpdateController('0.7.2',Path(folder),allow_auto=False);panel=UpdatePanel(c);panel.show()
             try:
                 with patch('update_controller.check_release',return_value=parse_release(payload('0.6.50'))),patch('update_controller.stage_installer') as download:
-                    c.check();self.wait(lambda:c.job is None);download.assert_not_called();self.assertEqual(c.state['phase'],'current');self.assertFalse(c.download_install());self.assertIn('本机版本较新',panel.status.text());self.assertFalse(panel.install.isVisible())
+                    c.check();self.wait(lambda:c.job is None);download.assert_not_called();self.assertEqual(c.state['phase'],'current');self.assertFalse(c.download_install());self.assertIn('本机版本较新',panel.status.text());self.assertIsNone(panel.findChild(QPushButton,'install_app_update'))
+            finally:c.shutdown();panel.close();panel.deleteLater();c.deleteLater();APP.processEvents()
+    def test_update_panel_checks_and_shows_release_notes_without_install_control(self):
+        with tempfile.TemporaryDirectory() as folder:
+            c=UpdateController('0.7.2',Path(folder),allow_auto=False);panel=UpdatePanel(c);panel.show()
+            try:
+                with patch('update_controller.check_release',return_value=parse_release(payload())),patch('update_controller.stage_installer') as download:
+                    panel.check.click();self.wait(lambda:c.job is None)
+                    self.assertEqual(c.state['phase'],'available');download.assert_not_called();self.assertFalse(c.install_requested)
+                    self.assertIsNone(panel.findChild(QPushButton,'install_app_update'));self.assertFalse(hasattr(panel,'install'))
+                    self.assertEqual(panel.status.text(),'发现新版本，可查看更新内容')
+                    self.assertIn('测试内容',panel.details.toPlainText());panel.details_button.click();self.assertTrue(panel.disclosure.expanded)
+                    with patch('update_widgets.QDesktopServices.openUrl',return_value=True) as opened:
+                        panel.github.click();self.assertEqual(opened.call_args.args[0].toString(),c.state['url'])
+                    for phase in ('cancelled','error','current','available'):
+                        c.publish(phase=phase)
+                        self.assertIsNone(panel.findChild(QPushButton,'install_app_update'))
+                    download.assert_not_called()
             finally:c.shutdown();panel.close();panel.deleteLater();c.deleteLater();APP.processEvents()
     def test_new_release_requires_click_and_emits_installer_only_after_verified_job(self):
         with tempfile.TemporaryDirectory() as folder:

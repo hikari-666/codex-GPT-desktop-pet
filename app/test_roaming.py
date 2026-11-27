@@ -51,6 +51,25 @@ class RoamingTests(unittest.TestCase):
         route=plan((1400,700),(1400,700),area,foot,settings,random.Random(2).uniform)
         self.assertTrue(route.points)
         for x,y in route.points:self.assertTrue(x>=1920*.65 and y>=1080*.55 and x+180<=1920 and y+180<=1080)
+    def test_narrow_right_zone_can_plan_each_requested_movement_axis(self):
+        settings=self.settings(wander_mode='zone',wander_zone=[.8567,0,.99,.99]);settings['wander_horizontal_only']=True
+        area=(0,0,1920,1080);foot=(0,0,180,120)
+        start=(1700,500);uniform=lambda a,b:a
+        flight=plan(start,start,area,foot,settings,uniform,movement_kind='flight')
+        ground=plan(start,start,area,foot,settings,uniform,movement_kind='walk')
+        self.assertTrue(flight.points,flight.reason);self.assertTrue(ground.points,ground.reason)
+        fx,fy=flight.points[-1];gx,gy=ground.points[-1]
+        self.assertGreater(abs(fy-start[1]),abs(fx-start[0]))
+        self.assertEqual(gy,start[1]);self.assertNotEqual(gx,start[0])
+    def test_manual_zone_returns_by_ground_and_flights_swap_vertical_thirds(self):
+        settings=self.settings(wander_mode='zone',wander_zone=[.75,.1,.99,.95]);area=(0,0,2000,1000);foot=(0,0,180,120);uniform=lambda a,b:a
+        outside=plan((1200,850),(1200,850),area,foot,settings,uniform,movement_kind='flight')
+        self.assertTrue(outside.points,outside.reason);self.assertEqual(outside.movement_kind,'walk')
+        self.assertGreaterEqual(outside.points[-1][0],1500);self.assertLessEqual(outside.points[-1][1],830)
+        upper=plan((1600,140),(1600,140),area,foot,settings,uniform,movement_kind='flight')
+        lower=plan((1600,780),(1600,780),area,foot,settings,uniform,movement_kind='flight')
+        self.assertGreater(upper.points[-1][1],140);self.assertLess(lower.points[-1][1],780)
+        self.assertEqual(upper.movement_kind,'flight');self.assertEqual(lower.movement_kind,'flight')
     def test_tiny_manual_area_does_not_teleport_or_escape_it(self):
         route=plan((1500,700),(1500,700),(0,0,1920,1080),(0,-180,256,256),self.settings(wander_mode='zone',wander_zone=[.9,.9,1,1]),random.Random(2).uniform)
         self.assertFalse(route.points);self.assertIn('放不下',route.reason)

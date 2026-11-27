@@ -1,97 +1,63 @@
-# Codex&GPT桌宠数据中心 | 你桌面的龙娘小助手
+# 小龙娘定制版
 
-在桌面查看 Codex 任务状态、完成提醒、账户额度和 Token 用量，也可以让白龙陪你一起工作。支持仅卡片使用，人物动画按需下载。
+基于 [Wunsch2048/codex-bailong-desktop-pet](https://github.com/Wunsch2048/codex-bailong-desktop-pet) **v1.9.0（367c419）** 的个人定制源码，保留上游的 Codex 任务状态、额度和 Token 统计等功能，主要调整桌宠交互和自主行为。
 
-**[Windows 首次安装](https://github.com/Wunsch2048/codex-bailong-desktop-pet/releases/download/v1.9.0/bailong-desktop-pet-1.9.0-setup.exe)** | **[程序更新](https://github.com/Wunsch2048/codex-bailong-desktop-pet/releases/latest)** | [Linux 预览版](#linux--niri--kde) | [macOS 社区版](#macos)
+本仓库用于展示源码与定制改动，不提供定制安装器、发行包或独立更新通道。仓库内的上游安装、构建和发布文档作为历史源码保留。
 
-Windows 当前公开版 **v1.9.0**。在线安装器直接获取最新累计程序；已有用户可在“设置 → 维护 → 软件更新”升级，无需逐个安装旧补丁。升级保留设置、统计和已下载素材。
+![上游白龙桌宠封面](docs/media/cover.png)
 
-![白龙桌宠封面](docs/media/cover.png)
+## 定制内容
 
-## 最近更新
+- 点击桌宠时保留原有点击动作，同时临时显示完整状态面板；约 3 秒后完全关闭。面板关闭按钮也直接关闭，不收为胶囊。
+- 调整自主随机行为和偏好动作的权重，具体口径见下表。
+- 手动活动区外通过地面动作返回区内；区内飞行优先选择上下方向，位于上、下三分之一区域时优先飞向另一端。
+- 桌面入口名称固定为“桌宠-小龙娘”。
+- 维护页移除“下载并安装”按钮，保留更新检查与说明；素材下载功能保留。
+- 沿用已有设置，升级仅补充缺失的默认项。
 
-### v1.9.0
+## 自主行为
 
-- **图表成本**　模型页和卡片的柱状图悬停增加总成本，每个模型显示对应价格和 Token。总 Token 保持原来的样式。
-- **模型计价**　补齐 GPT-6.2 单价，新模型出现时主动检查价表，更新失败会重试。已有统计按补齐的价格重新计算。
-- **数字动画**　实时和今日数字经过中间数逐位滚动，支持上翻和下翻，移动时轻微虚化，停稳后恢复清晰。
-- **悬停与菜单**　浮窗贴近触发位置展开，跟随实际锚点，精简说明文字。改善刷新时浮窗突然消失和托盘浮窗抖动，修复右键桌宠导致崩溃的问题。
-- **卡片过渡**　台词出现和会话数量变化时平滑调整高度，减少文字模糊。修复额度周期切换跳闪和实时浮窗排版。
+以下是**符合条件的新一轮自主随机判定**的理论选择比例，前提是允许自主走动、没有待续行路线，并开启随机动作。它们不是运行时间占比。
 
-[查看 v1.9.0 完整更新与下载](https://github.com/Wunsch2048/codex-bailong-desktop-pet/releases/tag/v1.9.0)
+| 选择 | 理论比例 |
+| --- | ---: |
+| 飞行 | 27% |
+| 走路 | 0.5% |
+| 跑步 | 2.5% |
+| 空闲 | 14% |
+| 转向 | 7% |
+| 具体随机动画 | 49% |
 
-## 主要功能
+先以 **30%** 概率选择移动，再按 **27 : 0.5 : 2.5** 区分飞行、走路和跑步；未选择移动的 70% 按 **2 : 1 : 7** 选择空闲、转向和具体随机动画。
 
-- **任务联动**：查看思考、编辑、命令执行等状态，接收完成提醒，点击会话名跳转。
-- **额度与统计**：额度环、重置倒计时、Token 柱线图、实时速率、日报和项目成本估算。
-- **桌宠与卡片**：胶囊、正常卡片和大卡片切换；35 个动作、贴边收纳、四种走动方式及八套主题。
-- **日常使用**：托盘找回、全屏让位、集成闲聊、连接诊断、应用内更新和版本回退。
+具体随机动画中，“幼龙吐息”权重为 **5**，“龙族契约”和“宝藏收藏”各为 **3**，其余每个动作各为 **1**。以回归测试中的 20 动作池（上述 3 个动作和 17 个普通动作）为例，相对于整轮判定，吐息为 **8.75%**，契约和收藏各 **5.25%**，每个普通动作各 **1.75%**；动作池变化后按权重重新归一化。
 
-<details>
-<summary>查看界面与动效</summary>
+启用状态联动时，任务动画状态或界面聚合状态处于忙碌会跳过自主判定。交互、间隔、素材和路线检查也可能阻止判定或移动启动；已有路线的续行不属于上表的新一轮随机选择。
 
-![状态卡片](docs/media/update-1.4.0/status-bailong.png)
+## 界面参考
 
-| 胶囊展开 | 日报展开与收回 |
-| --- | --- |
-| ![胶囊展开](docs/report/assets/胶囊展开正常.gif) | ![日报动效](docs/report/assets/日报展开收回.gif) |
+以下为上游界面参考，可能与定制不同；图中为合成预览数据，不含账号信息。
 
-配图使用合成示例数据，历史界面与当前版本可能略有区别。
+![上游状态卡片参考，使用合成预览数据](docs/media/update-1.4.0/status-bailong.png)
 
-</details>
+## 源码与检查
 
-[完整功能与使用说明](docs/使用说明.md) | [全部版本记录](docs/releases)
+主要行为位于 `app/desktop.py` 与 `app/roaming.py`。相关测试覆盖临时面板、概率抽选、活动区路线、移动动画、更新检查和桌面入口等。
 
-## 安装与连接
+准备好项目的 Python 依赖后，在仓库根目录执行以下定向检查：
 
-1. 运行顶部的 Windows 在线安装器，无需 Python 或管理员权限。
-2. 在本机安装并登录 Codex，发送一次消息，桌宠会自动发现本机数据。
-3. 需要人物时，在设置的素材页下载轻量或高清动画；只用卡片可以跳过。
-4. 没有数据时，打开“设置 → Codex → 检测连接与额度”。
+```powershell
+python tools/check_source.py test_roaming test_roaming_interaction.AutonomousBoundaryTests test_locomotion test_app_updates test_entry_icon
+```
 
-仅支持 Windows x64。离线安装、程序位置和数据目录见[快速部署](docs/快速部署说明.txt)；WSL 用户见 [WSL 接入](docs/WSL.md)。闲聊需要自行配置模型服务。
+该命令检查对应源码与测试，不构建安装包，也不等同于完整桌面交互或长期运行验证。
 
-Token 与速率统计覆盖本机可读取的记录；项目成本是 API 等价估算，不是订阅实际扣费。更多口径见[使用说明](docs/使用说明.md#数据和能力的范围)。
-
-## 其他平台
-
-### Linux / niri / KDE
-
-Linux 适配源码已合入主分支，预览包由 [helantianshen](https://github.com/helantianshen/codex-bailong-desktop-pet#linux--niri--kde) 社区维护。当前预览 **v1.4.2-linux-preview.5** 面向 CachyOS/Arch x86_64，要求 **glibc ≥ 2.44**；支持 niri 原生 Wayland 与 KDE Plasma X11/XWayland，不代表覆盖所有发行版。
-
-[下载预览包](https://github.com/helantianshen/codex-bailong-desktop-pet/releases/tag/v1.4.2-linux-preview.5) | [Linux 运行说明](docs/LINUX.md) | [KDE 说明](docs/KDE.md) | [包体与限制](docs/LINUX_PACKAGE.md)
-
-### macOS
-
-部分 macOS 适配源码已合入主分支，安装包仍由社区维护。
-
-[Kki1ds 社区版](https://github.com/Kki1ds/codex-bailong-desktop-pet)提供 Apple Silicon DMG，未公证、无应用内更新。[下载与安装说明](https://github.com/Kki1ds/codex-bailong-desktop-pet/releases)以维护者仓库为准。
-
-社区包由对应作者测试和发布，平台问题请前往对应仓库反馈；Windows 安装器和程序补丁不适用于 Linux 或 macOS。
-
-## 安全反馈
-
-微软已完成对提交的 **1.2.1 样本**的复核并移除该样本检测。结论限于该文件；其他版本、文件及卡巴斯基反馈仍需分别核查。[详细进展与处理建议](docs/安全反馈.md)
-
-<details>
-<summary>微软复核结果（已脱敏）</summary>
-
-<img src="docs/media/security/defender-1.2.1-review-redacted.png" alt="微软对1.2.1提交样本的复核结果，敏感字段已遮挡" width="560">
-
-用户提供的截图已脱敏并整理版面，邮箱、提交编号和精确提交时间已遮挡。判定文字已对照原图核对。
-
-</details>
-
-## 文档与反馈
-
-[使用说明](docs/使用说明.md) | [开发与构建](docs/DEVELOPMENT.md) | [维护规范](docs/维护规范验证入口.md) | [迭代历史](docs/迭代历史.txt) · [旧版专项记录](docs/archive) | [提交问题](https://github.com/Wunsch2048/codex-bailong-desktop-pet/issues/new/choose)
-
-反馈请附版本、系统缩放和复现步骤，并去掉截图、日志中的私密信息。
+本次定制提交已在 Windows 完成源码编译检查与 18 组、250 项相关回归。需要动画的集成测试复用本地素材，素材不纳入 Git；GitHub 源码检查另包含无需素材的概率、活动区及三秒面板用例。未对本次展示仓库重新制作安装包或进行跨平台运行验收。
 
 ## 来源与许可
 
-基于 [jingh12312-rgb/bailong-desktop-pet](https://github.com/jingh12312-rgb/bailong-desktop-pet) 改造。角色形象、原有动作及基础程序来自原项目，增强内容见版本记录。
+直接上游：[Wunsch2048/codex-bailong-desktop-pet](https://github.com/Wunsch2048/codex-bailong-desktop-pet)。原有角色形象、动作及基础程序来自 [jingh12312-rgb/bailong-desktop-pet](https://github.com/jingh12312-rgb/bailong-desktop-pet)。感谢上游作者及 [Kki1ds](https://github.com/Kki1ds)、[helantianshen](https://github.com/helantianshen) 等社区贡献者；本定制保留上游的来源、素材和许可说明。
 
-本项目未统一采用 MIT 许可。发布者获得的公开再分发授权不自动授予访问者商业使用或再分发权；详见 [NOTICE](NOTICE.md)、[原素材说明](docs/upstream/ASSETS.md)及各依赖许可证。
+本项目未统一采用 MIT 许可。公开再分发授权不自动授予访问者商业使用或再分发权；请查看 [NOTICE](NOTICE.md)、[原素材说明](docs/upstream/ASSETS.md)及各依赖许可证。
 
-本项目为独立第三方程序，与 OpenAI、Codex 官方无隶属关系。
+本项目为独立第三方定制，与 OpenAI、Codex 官方无隶属关系。

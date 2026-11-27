@@ -25,3 +25,8 @@ outputs/**
 .DS_Store
 
 /work/
+
+# Local deployment evidence and caches are not public source.
+/.build-tools/
+/本地实装/
+/包体优化/

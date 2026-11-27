@@ -11,8 +11,8 @@ def travel_speed(item,base):
     """Match displacement to the selected action, never to left/right facing."""
     return min(300,base*1.6) if item and item.get('movementKind')=='run' else base
 
-def selection(items,dx,dy,prefer_run=False):
-    kind='flight' if abs(dy)>.5 else 'walk';direction='left' if dx<0 else 'right'
+def selection(items,dx,dy,prefer_run=False,kind=None):
+    kind=kind or ('flight' if abs(dy)>.5 else 'walk');direction='left' if dx<0 else 'right'
     if kind=='walk' and prefer_run:
         run=next((x for x in items if x.get('movementKind')=='run' and x.get('travelDirection') in (direction,'both') and isinstance(x.get('locomotion'),dict)),None)
         if run:return run

@@ -18,6 +18,17 @@ def ssl_runtime_data(ssl_module=None):
         raise OSError('构建运行时缺少必需的TLS证书数据，已停止构建')
     return []
 
+def stage_openssl(release):
+    release=Path(release);internal=release/'_internal';libraries=[]
+    for name in OPENSSL_DLLS:
+        library=internal/name
+        if not library.is_file():
+            source=internal/name.replace('-x64.dll','.dll')
+            if not source.is_file():raise FileNotFoundError(f'构建缺少随包 OpenSSL DLL：{name}')
+            shutil.copy2(source,library);shutil.copy2(source,release/source.name)
+        libraries.append(library)
+    for library in libraries:library.replace(release/library.name)
+
 def windows_version_resource(version):
     validate_new_version(version)
     numbers=tuple(int(n) for n in version.split('.'))+(0,)
@@ -91,13 +102,8 @@ def build(legacy_formats=False,application_only=True):
                     '--exclude-module','imageio_ffmpeg','--exclude-module','PIL.AvifImagePlugin',
                     '--exclude-module','PIL._avif',*tls_data,'app/enhanced.py'],cwd=ROOT,check=True)
     release=ROOT/'release/BailongEnhanced'
-    libraries=[release/'_internal'/name for name in OPENSSL_DLLS]
-    for library in libraries:
-        if not library.is_file():
-            raise FileNotFoundError(f'构建缺少随包 OpenSSL DLL：{library.name}')
-    # Qt checks the executable directory before System32 and PATH.
-    for library in libraries:
-        library.replace(release/library.name)
+    # PyInstaller keeps the interpreter's WindowsApps DLL names; preserve them for dependent imports.
+    stage_openssl(release)
     from build_tray_host import build as build_tray_host
     tray_proof=build_tray_host(release/'tray/BailongTray.exe')
     (release/'tray/host-build.json').write_text(json.dumps(tray_proof,indent=2),encoding='utf-8')

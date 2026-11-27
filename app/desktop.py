@@ -28,6 +28,17 @@ from sustained_player import SustainedPlayback
 from sustained_assets import profile_paths,seam_items
 from locomotion import Locomotion,selection as movement_selection,profile as movement_profile,travel_speed as movement_speed
 
+MOVE_CHANCE=.30
+MOVE_KIND_WEIGHTS=(27,.5,2.5)
+RANDOM_ACTION_WEIGHTS=(2,1,7)
+RANDOM_VARIANT_SHARE=(1-MOVE_CHANCE)*RANDOM_ACTION_WEIGHTS[2]/sum(RANDOM_ACTION_WEIGHTS)
+VARIANT_ACTION_MULTIPLIERS={'幼龙吐息':5,'龙族契约':3,'宝藏收藏':3}
+
+def random_variant_weights(items):
+    weights=[VARIANT_ACTION_MULTIPLIERS.get(item.get('name'),1) for item in items]
+    total=sum(weights)
+    return [weight/total for weight in weights] if total else []
+
 class DesktopPet(EnhancedPet):
     LAZY=True
     settingsChanged=Signal(dict)
@@ -63,6 +74,9 @@ class DesktopPet(EnhancedPet):
         self.character_dir=STATE_DIR/'characters';self.character_dir.mkdir(exist_ok=True)
         self.created_at=time.monotonic();self.decode_error=None
         super().__init__(monitor)
+        self._click_panel_timer=QTimer(self);self._click_panel_timer.setSingleShot(True)
+        self._click_panel_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._click_panel_timer.setInterval(3000);self._click_panel_timer.timeout.connect(self.dismiss_click_panel)
         self._drag_move_timer=QTimer(self);self._drag_move_timer.setSingleShot(True)
         self._drag_move_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._drag_move_timer.timeout.connect(self.flush_drag_pointer)
@@ -92,6 +106,7 @@ class DesktopPet(EnhancedPet):
         self._material_exit_pending=False
         self.reactions.set_actions(item['id'] for item in all_items(self.manifest))
         self.bubble.reportRequested.connect(self.open_report)
+        self.bubble.closeRequested.connect(self.close_panel)
         self.bubble.quotaCompareRequested.connect(self.open_quota_comparison)
         self.bubble.settingsRequested.connect(self.open_settings)
         self.bubble.chatRequested.connect(self.open_chat)
@@ -349,15 +364,16 @@ class DesktopPet(EnhancedPet):
                 transition=self.bubble.size_transition
                 if transition.running or transition.preparing:return False
         self.next_chain=now+self.settings['random_interval']+self.settings['action_gap']
-        choices=['idle'];weights=[30]
-        if self.random_actions:choices+=['turn','variant'];weights+=[10,40]
-        if self.wandering and not route_pending and not self.settings['no_move']:choices+=['walk'];weights+=[20]
+        can_walk=self.wandering and not route_pending and not self.settings['no_move']
+        if can_walk and random.random()<MOVE_CHANCE:
+            self.start_walk(random.choices(('flight','walk','run'),weights=MOVE_KIND_WEIGHTS)[0]);return self.walking
+        choices=['idle'];weights=[RANDOM_ACTION_WEIGHTS[0]]
+        if self.random_actions:choices+=['turn','variant'];weights+=list(RANDOM_ACTION_WEIGHTS[1:])
         selected=random.choices(choices,weights)[0]
-        if selected=='walk':self.start_walk();return self.walking
         if selected=='turn':
             self.walk_direction*=-1;self.settings['facing']=self.walk_direction
             return self.play(random.choice(self.manifest.get('turnAnimations') or self.idles),'turn')
-        if selected=='variant' and self.variants:self.choose(random.choice(self.variants));return True
+        if selected=='variant' and self.variants:self.choose(random.choices(self.variants,weights=random_variant_weights(self.variants))[0]);return True
         return False
 
     def frame_transform(self,canvas):
@@ -419,6 +435,40 @@ class DesktopPet(EnhancedPet):
         self.last_click=None;self.press_feedback=time.monotonic()
         pool=self.manifest.get('clickAnimations') or [v for v in self.variants if v['id'] in ('01','08','09','10','11','17','20','26') ] or self.variants or self.idles
         self.choose(random.choice(pool),interactive=True)
+        self.show_click_panel()
+
+    def show_click_panel(self):
+        """Show the ordinary status card temporarily without saving it as enabled."""
+        bubble=self.bubble
+        self._click_panel_timer.stop()
+        self._cancel_click_panel_transition()
+        if bubble.report and bubble.report.requested:bubble.report.dismiss()
+        bubble.transient_visible=True
+        bubble.panel_page='status';bubble.expanded=False
+        bubble._editor_origin=None;bubble._editor_positioned=False
+        bubble._editing_flags(False);bubble.redraw()
+        self.apply_surface_visibility();self.position_bubble()
+        if bubble.isVisible():bubble.raise_()
+        self._click_panel_timer.start()
+
+    def _cancel_click_panel_transition(self):
+        bubble=self.bubble;transition=bubble.size_transition
+        bubble._pending_navigation=None;bubble._pending_mode=None;bubble._pending_edge_compact=None
+        if transition.running or transition.preparing:transition.cancel()
+
+    def dismiss_click_panel(self):
+        """Close the click preview after its three-second display window."""
+        if getattr(self.bubble,'transient_visible',False):self.close_panel()
+
+    def close_panel(self):
+        """Close the complete card instead of converting it into a capsule."""
+        self._click_panel_timer.stop();bubble=self.bubble
+        bubble.transient_visible=False
+        self._cancel_click_panel_transition()
+        if bubble.report and bubble.report.requested:bubble.report.dismiss()
+        if bubble.enabled or self.settings.get('bubble'):
+            self.set_option('bubble',False);return
+        bubble.hide()
 
     def say(self,text,ms=4000):
         if self.enhanced_ready:
@@ -492,7 +542,7 @@ class DesktopPet(EnhancedPet):
         self.settings['wander_home']=relative_position(self.x(),self.y(),self.width(),self.height(),
             (area.x(),area.y(),area.width(),area.height()),screen.name())
 
-    def start_walk(self):
+    def start_walk(self,movement_kind=None):
         if self._materials_missing or not self.settings.get('character_visible',True):return
         if self.settings.get('status_actions',True) and (self.reactions.busy(time.monotonic()) or self.bubble.status_indicator.is_busy()):return
         if getattr(self,'edge_dock',None) and self.edge_dock.active:return
@@ -500,6 +550,7 @@ class DesktopPet(EnhancedPet):
         resuming=self.roaming.paused_until is not None or self.roaming.pending_start
         if ((self.bubble.underMouse() or self.underMouse()) and not resuming) or QApplication.mouseButtons():return
         if (not self.settings.get('panel_detached') and ((self.bubble.report and self.bubble.report.requested) or self.bubble.panel_page!='status')) or self.settings.get('no_move') or self.dragging or self.throwing or self.gate.state not in ('idle','walk'):return
+        if movement_kind is not None:self.roaming.pending_kind=movement_kind
         if not self.roaming.prepare_panel(time.monotonic()):return
         screen=QApplication.screenAt(self.frameGeometry().center()) or QApplication.primaryScreen();area=screen.availableGeometry()
         home=self.settings.get('wander_home')
@@ -507,8 +558,10 @@ class DesktopPet(EnhancedPet):
             self.remember_wander_home();home=self.settings['wander_home']
         anchor=restore_position(home,self.width(),self.height(),(area.x(),area.y(),area.width(),area.height()))
         horizontal=self.settings['wander_horizontal_only']
+        movement_kind=getattr(self.roaming,'pending_kind',None)
         leg=self.roaming.next(screen,area,anchor,random.uniform)
         if leg is None:self.roaming.cancel();return
+        movement_kind=getattr(getattr(self.roaming,'last',None),'movement_kind',None) or movement_kind
         self.roaming.paused_until=None;self.roaming.pending_start=False
         target,bounds=leg
         tx,ty=target
@@ -518,7 +571,7 @@ class DesktopPet(EnhancedPet):
         pool=self.manifest.get('moveAnimations') or [self.manifest.get('dragAnimation') or self.idles[0]]
         # Keep the small, calm walk as the default. A long horizontal journey
         # may occasionally use the valid run, mirrored for either direction.
-        selected=movement_selection(pool,tx-self.x(),ty-self.y(),prefer_run=horizontal and distance>=450 and random.random()<.18) or random.choice(pool)
+        selected=movement_selection(pool,tx-self.x(),ty-self.y(),prefer_run=(horizontal or movement_kind in ('walk','run')) and distance>=450 and random.random()<.18,kind=movement_kind) or random.choice(pool)
         self.walk_speed=movement_speed(selected,self.settings['move_speed'])
         self.walking=True;self.gate.state='idle'
         if not self.play(selected,'walk'):self.stop_walk();return
@@ -843,6 +896,8 @@ class DesktopPet(EnhancedPet):
             if visible:self.show()
         self.sync_panel_flags()
         if values.get('bubble') is False:
+            if hasattr(self,'_click_panel_timer'):self._click_panel_timer.stop()
+            self.bubble.transient_visible=False
             self.bubble.size_transition.cancel();self.bubble.panel_page='status';self.bubble.expanded=False
             self.bubble._editor_origin=None;self.bubble._editor_positioned=False;self.bubble._editing_flags(False)
         self.bubble.redraw();self.position_bubble()
@@ -1039,7 +1094,7 @@ class DesktopPet(EnhancedPet):
         else:
             self.stop_walk();self.throwing=False;self.cancel_pointer();self.hide();self.tick.stop();self.pause_hidden_animation()
             if self._pending_material:self.apply_material()
-        if not self._desktop_hidden and (not self._focus_hidden or self.editing_while_focus_hidden()) and (self.bubble.enabled or self.bubble.panel_page!='status'):
+        if not self._desktop_hidden and (not self._focus_hidden or self.editing_while_focus_hidden()) and (self.bubble.display_requested() or self.bubble.panel_page!='status'):
             self.bubble.show();self.position_bubble()
         else:self.bubble.hide()
     def remember_card_anchor(self,rect):
@@ -1119,6 +1174,9 @@ class DesktopPet(EnhancedPet):
                     panel.setWindowState(state);panel.show()
                     if active:panel.raise_();panel.activateWindow()
     def show_panel(self,panel):
+        timer=getattr(self,'_click_panel_timer',None)
+        if timer:timer.stop()
+        self.bubble.transient_visible=False
         if not panel.isWindow():
             if self._focus_hidden:self._focus_editor_override=True
             if not self.bubble.enabled:self.set_option('bubble',True)
@@ -1537,7 +1595,7 @@ class DesktopPet(EnhancedPet):
             rss_mb=round(mem.rss/1048576,1),uptime=round(time.monotonic()-self.created_at,1),throwing=self.throwing)
         if self.connection_health.records['quota']['state']=='available' and any(w.get('resetsAt') and w['resetsAt']<=time.time() for w in self.quota_windows):
             self.connection_health.record('quota',dict(state='degraded',code='quota_expired'))
-        value['ui_revision']=89
+        value['ui_revision']=90
         value['edge_docked']=self.edge_dock.active;value['edge_side']=self.edge_dock.side;value['edge_pose']=self.edge_dock.amount
         value['distinct_theme_palettes']=True
         value['preview_header_icons']=True
@@ -1588,7 +1646,7 @@ class DesktopPet(EnhancedPet):
         if hasattr(self,'updates') and not self.updates.shutdown():
             if not self._update_exit_pending:self._update_exit_pending=True;self.updates.idle.connect(self.close)
             event.ignore();return
-        self._codex_closing=True;self.codex_timer.stop();self.click_timer.stop();self.last_click=None
+        self._codex_closing=True;self.codex_timer.stop();self.click_timer.stop();self._click_panel_timer.stop();self.last_click=None
         self.surface_policy.shutdown()
         self.edge_dock.shutdown();self.cancel_pointer();self.sustained.cancel();self.locomotion.cancel();self.codex_navigation.close()
         if self.bubble.report:self.bubble.report.animation.stop();self.bubble.report.hide()

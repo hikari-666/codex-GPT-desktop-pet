@@ -451,6 +451,7 @@ class CompactBubble(Bubble):
     optionRequested=Signal(str,bool)
     modeChanged=Signal(str)
     dataBusyChanged=Signal(str,bool)
+    closeRequested=Signal()
     def __init__(self,owner=None):
         super().__init__();self._owner=owner;self.setParent(owner,self.windowFlags())
         self.report=None;self.inline_explanations=HeaderHints(self);QApplication.instance().installEventFilter(self.inline_explanations)
@@ -462,7 +463,7 @@ class CompactBubble(Bubble):
         self.setFont(font(12));set_theme_style(self,'QLabel{'+FONT_CSS+'font-weight:500;color:#393343;font-size:12px;background:transparent;}')
         self.windows=[];self.status='已启动，正在连接 Codex…';self._speech_text='';self.heading='白龙 · Codex 桌面伙伴'
         self.quota_caption='额度加载中…';self.reset_snapshot=None;self.reset_feed_error=False;self.reset_error_details=None
-        self.show_quota=True;self.enabled=True;self.expanded=False
+        self.show_quota=True;self.enabled=True;self.transient_visible=False;self.expanded=False
         self.bubble_mode='auto';self.auto_compact=False;self._minimal_normal_open=False;self._last_compact_surface=None
         self.last_task_update=time.monotonic();self.codex_open=None
         self._manual_grace_until=0.;self._pending_mode=None;self._pending_navigation=None
@@ -859,26 +860,23 @@ class CompactBubble(Bubble):
             self.refresh_button.setFixedSize(26,26);self.quota_refresh_button=self.refresh_button;row.addWidget(self.refresh_button);self.refresh_button.show()
             report_button=action_button('report','打开 / 收起数据面板',hit_size=26);report_button.setObjectName('bubble_report')
             report_button.clicked.connect(self.reportRequested.emit);row.addWidget(report_button)
-            compact_target='minimal' if self.bubble_mode=='minimal' or self._edge_compact else 'mini'
-            mini=action_button('compact','收起到极简模式' if compact_target=='minimal' else '收起到胶囊模式',hit_size=26)
-            mini.setObjectName('bubble_compact');mini.clicked.connect(self.compact_requested)
-            if not self.expanded:row.addWidget(mini)
-            else:mini.setParent(header);mini.hide()
+            close=action_button('close','关闭面板',hit_size=26)
+            close.setObjectName('bubble_close');close.clicked.connect(self.closeRequested.emit)
+            if not self.expanded:row.addWidget(close)
+            else:close.setParent(header);close.hide()
             button=action_button('collapse' if self.expanded else 'details','收起详情' if self.expanded else '展开完整状态、来源与重置说明',hit_size=26)
             button.setObjectName('bubble_details')
             button.clicked.connect(self.toggle_details);row.addWidget(button)
-            header._status_parts=(title,name_group,report_button,mini,button)
+            header._status_parts=(title,name_group,report_button,close,button)
             self._status_headers[self.expanded]=header
-        title,name_group,report_button,mini,button=header._status_parts
+        title,name_group,report_button,close,button=header._status_parts
         name_group.layout().insertWidget(0,self.status_indicator,0,Qt.AlignmentFlag.AlignVCenter);self.status_indicator.show()
         header.layout().insertWidget(2,self.refresh_button);self.refresh_button.show()
         self.quota_refresh_button=self.refresh_button
         self._status_title=title
-        compact_target='minimal' if self.bubble_mode=='minimal' or self._edge_compact else 'mini'
-        mini.setToolTip('收起到极简模式' if compact_target=='minimal' else '收起到胶囊模式')
-        mini.setAccessibleName(mini.toolTip());mini.setVisible(not self.expanded)
-        self._header=header;self._header_actions=[self.refresh_button,report_button,button] if self.expanded else [self.refresh_button,report_button,mini,button]
-        for target,hint in zip(self._header_actions,('刷新','数据','收回') if self.expanded else ('刷新','数据','收起','详情')):
+        close.setToolTip('关闭面板');close.setAccessibleName(close.toolTip());close.setVisible(not self.expanded)
+        self._header=header;self._header_actions=[self.refresh_button,report_button,button] if self.expanded else [self.refresh_button,report_button,close,button]
+        for target,hint in zip(self._header_actions,('刷新','数据','收回') if self.expanded else ('刷新','数据','关闭','详情')):
             target.setProperty('headerActionHint',hint)
         self.add(header);self._update_header()
     def status_hover_plot(self):
@@ -912,7 +910,7 @@ class CompactBubble(Bubble):
         # Ordinary updates replace several visible child widgets. Keep the
         # last composed frame until the replacement layout is ready to paint.
         atomic_refresh = (
-            self.enabled and self.isVisible()
+            self.display_requested() and self.isVisible()
             and self.host_visible() and not self.size_transition.preparing
             and self.updatesEnabled()
         )
@@ -1033,7 +1031,7 @@ class CompactBubble(Bubble):
             self.quota_summary_card._sync_hover()
         self.set_quota_busy(self.quota_busy);self.set_reset_busy(self.reset_busy);self.set_token_busy(self.token_busy)
         owner=self.owner_pet()
-        if self.enabled and self.host_visible():self.show()
+        if self.display_requested() and self.host_visible():self.show()
         elif self.host_visible():self.size_transition.dismiss()
         else:self.hide()
         self._refresh_today()
@@ -1112,10 +1110,12 @@ class CompactBubble(Bubble):
             room=max(owner.y()-area.top()-8,area.bottom()-owner.y()-owner.height()-7)
             height=min(height,max(320,room))
         return height
+    def display_requested(self):return self.enabled or self.transient_visible
     def host_visible(self):
         owner=self.owner_pet()
         return owner is None or (owner.card_surface_visible() if hasattr(owner,'card_surface_visible') else owner.isVisible())
     def compact_kind(self,edge=None):
+        if self.transient_visible:return None
         if getattr(self,'_drag_compact_kind',None):return self._drag_compact_kind
         if self.panel_page!='status' or self.expanded:return None
         edge=self._edge_compact if edge is None else edge
@@ -1257,7 +1257,7 @@ class CompactBubble(Bubble):
             QTimer.singleShot(0,quota,quota.start_reveal)
         self._position_now()
     def _show_compact_surface(self):
-        if self.enabled and self.host_visible():self.show()
+        if self.display_requested() and self.host_visible():self.show()
         elif self.host_visible():self.size_transition.dismiss()
         else:self.hide()
     def _restore_quota_reveal(self,widget,kind):
@@ -1283,7 +1283,7 @@ class CompactBubble(Bubble):
         if entering:self.minimal_quota.begin_reveal()
         else:self._restore_quota_reveal(self.minimal_quota,'minimal')
         self.add(self.minimal_quota);self._redrawing=False;self._fit_height()
-        if self.enabled and self.host_visible():self.show()
+        if self.display_requested() and self.host_visible():self.show()
         elif self.host_visible():self.size_transition.dismiss()
         else:self.hide()
         if entering and not self.size_transition.preparing and not self.size_transition.running:

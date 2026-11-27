@@ -14,6 +14,7 @@ APP=QApplication.instance() or QApplication([])
 
 class SharedCardTransitionTests(unittest.TestCase):
     def setUp(self):
+        motion=patch('settings_controls._system_motion_enabled',return_value=True);motion.start();self.addCleanup(motion.stop)
         self.b=CompactBubble();self.b.windows=[dict(name='一周',remaining=73,resetsAt=None)]
         self.b.status='正在编辑文件';self.b.redraw();self.b.move(200,500);self.b.show();APP.processEvents();self.b.size_transition.complete();APP.processEvents()
     def tearDown(self):

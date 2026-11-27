@@ -126,7 +126,7 @@ class HoverHintTests(unittest.TestCase):
     def test_adjacent_actions_share_surface_and_card_geometry_is_unchanged(self):
         self.outside();before=QRect(self.b.geometry());self.hover(0);self.assertTrue(wait_for(self.h.popup.isVisible))
         surface=self.h.popup
-        for index,text in ((1,'数据'),(2,'收起'),(3,'详情')):
+        for index,text in ((1,'数据'),(2,'关闭'),(3,'详情')):
             self.hover(index);QTest.qWait(30)
             self.assertIs(self.h.popup,surface);self.assertTrue(surface.isVisible());self.assertEqual(surface.title,text)
             self.assertEqual(self.b.geometry(),before);self.assertLessEqual(abs(surface.geometry().bottom()-self.b.y()),2)

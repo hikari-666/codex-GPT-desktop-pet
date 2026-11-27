@@ -103,6 +103,7 @@ class LocomotionTests(unittest.TestCase):
   self.assertEqual(selection(items,-100,0)['id'],'walkleft')
   self.assertEqual(selection(items,100,1)['id'],'flightright')
   self.assertEqual(selection(items,0,-100)['movementKind'],'flight')
+  self.assertEqual(selection(items,100,100,kind='walk')['id'],'walkright')
   self.assertIsNone(selection([],1,0))
  def test_valid_run_is_mirrored_for_left_and_never_replaces_flight(self):
   run=dict(id='run',movementKind='run',travelDirection='both',locomotion=SPEC)

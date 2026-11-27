@@ -102,7 +102,7 @@ class VisualInteractionTests(unittest.TestCase):
     settings=journeys.InteractionTests.settings;chat=journeys.InteractionTests.chat
     def test_normal_header_has_accessible_names_and_non_overlapping_icon_targets(self):
         b=self.pet.bubble;b.set_mode('auto');journeys.settle(self.pet);targets=[]
-        for name in ('bubble_refresh_all','bubble_report','bubble_compact','bubble_details'):
+        for name in ('bubble_refresh_all','bubble_report','bubble_close','bubble_details'):
             button=next(w for w in b.findChildren(QToolButton) if w.objectName()==name and w.isVisible())
             self.assertEqual(button.width(),26);self.assertEqual(button.height(),26);self.assertFalse(button.text());self.assertTrue(button.accessibleName())
             rect=QRect(button.mapToGlobal(QPoint()),button.size());self.assertTrue(QRect(b.mapToGlobal(QPoint()),b.size()).contains(rect));targets.append(rect)

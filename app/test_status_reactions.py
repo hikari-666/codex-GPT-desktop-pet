@@ -55,7 +55,9 @@ class SchedulerTests(unittest.TestCase):
         self.assertIsNone(classify(status(state='offline')))
 
 class ScrollTests(unittest.TestCase):
-    def setUp(self):self.b=CompactBubble();self.b.status='正在检查代码';self.b.redraw();self.b.show();APP.processEvents();self.view=self.b.status_view;self.view.animation.stop();self.view.current=self.view.incoming=self.view.text()
+    def setUp(self):
+        motion=patch('settings_controls._system_motion_enabled',return_value=True);motion.start();self.addCleanup(motion.stop)
+        self.b=CompactBubble();self.b.status='正在检查代码';self.b.redraw();self.b.show();APP.processEvents();self.view=self.b.status_view;self.view.animation.stop();self.view.current=self.view.incoming=self.view.text()
     def tearDown(self):self.b.close();self.b.deleteLater();APP.processEvents()
     def test_scroll_moves_up_and_is_clipped_without_moving_quota(self):
         size=self.b.size();self.b.message('正在读取新的状态');self.assertEqual(self.view.animation.state(),QAbstractAnimation.State.Running)

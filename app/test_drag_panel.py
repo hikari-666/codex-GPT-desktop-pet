@@ -5,7 +5,9 @@ import test_native_interactions as native
 APP=native.APP
 
 class DragPanelTests(unittest.TestCase):
-    setUp=native.InteractionTests.setUp
+    def setUp(self):
+        motion=patch('settings_controls._system_motion_enabled',return_value=True);motion.start();self.addCleanup(motion.stop)
+        native.InteractionTests.setUp(self)
     tearDown=native.InteractionTests.tearDown
     drag=native.InteractionTests.drag
     def settle(self):
@@ -28,6 +30,8 @@ class DragPanelTests(unittest.TestCase):
             self.release();self.assertTrue(self.pet.bubble.is_compact());self.assertEqual(self.pet.settings['bubble_mode'],before['bubble_mode'])
     def test_drag_out_of_edge_builds_capsule_once_and_release_keeps_same_ring(self):
         from island_widgets import QuotaSatellite
+        # Count drag redraws without the independent 700 ms status refresh racing them.
+        self.pet.status_timer.stop()
         for mode in ('auto','mini'):
             self.pet.edge_dock.clear(immediate=True);self.settle();self.prepare(mode)
             p=self.pet;b=p.bubble;area=p.screen().availableGeometry();p.move(area.left(),area.top()+200)
@@ -105,6 +109,8 @@ class DragPanelTests(unittest.TestCase):
             b.set_edge_compact(False);self.settle();self.assertEqual(b.bubble_mode,mode)
 
 class RingEntryTests(unittest.TestCase):
+    def setUp(self):
+        motion=patch('settings_controls._system_motion_enabled',return_value=True);motion.start();self.addCleanup(motion.stop)
     def test_hidden_capsule_reenters_and_redraw_preserves_clock(self):
         from compact_bubble import CompactBubble
         from island_widgets import QuotaSatellite

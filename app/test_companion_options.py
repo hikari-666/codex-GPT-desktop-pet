@@ -2,9 +2,10 @@ import os,tempfile,unittest,io,json,urllib.error,time
 from pathlib import Path
 from unittest.mock import patch
 os.environ['QT_QPA_PLATFORM']='offscreen'
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QToolButton
 from PySide6.QtCore import Qt,QPoint,QPointF,QEvent
 from PySide6.QtGui import QMouseEvent
+from PySide6.QtTest import QTest
 from desktop import DesktopPet
 from codex_startup import ExitGate
 from app_updates import check_release,API,REPOSITORY,release_without_api,UpdateError
@@ -49,6 +50,40 @@ class Changes(unittest.TestCase):
   p=self.pet;p.apply_settings({'bubble':False},save=False)
   p.bubble.message('test');p.position_bubble();p.bubble.size_transition.complete();APP.processEvents();self.assertFalse(p.bubble.isVisible())
   p.apply_settings({'bubble':True},save=False);p.bubble.size_transition.complete();APP.processEvents();self.assertTrue(p.bubble.isVisible())
+ def test_pet_click_opens_full_card_for_three_seconds_without_saving_it(self):
+  p=self.pet;b=p.bubble;p.apply_settings(dict(bubble=False,bubble_mode='minimal'),save=False);APP.processEvents()
+  with patch.object(p,'choose') as choose:p.single_click()
+  choose.assert_called_once();self.assertTrue(choose.call_args.kwargs['interactive'])
+  b.size_transition.complete();APP.processEvents()
+  self.assertTrue(b.transient_visible);self.assertTrue(b.isVisible());self.assertFalse(b.is_compact())
+  self.assertFalse(b.enabled);self.assertFalse(p.settings['bubble'])
+  self.assertTrue(p._click_panel_timer.isSingleShot());self.assertEqual(p._click_panel_timer.interval(),3000);self.assertEqual(p._click_panel_timer.timerType(),Qt.TimerType.PreciseTimer)
+  p.save_settings();saved=json.loads((Path(self.tmp.name)/'settings.json').read_text(encoding='utf-8'));self.assertFalse(saved['bubble'])
+  QTest.qWait(2800);self.assertTrue(b.isVisible())
+  QTest.qWait(350);APP.processEvents();self.assertFalse(b.transient_visible);self.assertFalse(b.isVisible())
+  b.message('background refresh');b.redraw();p.apply_surface_visibility();b.size_transition.complete();APP.processEvents()
+  self.assertFalse(b.isVisible());self.assertFalse(p.settings['bubble'])
+ def test_status_header_close_hides_card_instead_of_making_a_capsule(self):
+  p=self.pet;b=p.bubble;p.apply_settings(dict(bubble=False,bubble_mode='mini'),save=False);p.show_click_panel();APP.processEvents()
+  button=b.findChild(QToolButton,'bubble_close');self.assertIsNotNone(button);self.assertEqual(button.toolTip(),'关闭面板')
+  button.click();APP.processEvents()
+  self.assertFalse(p._click_panel_timer.isActive());self.assertFalse(b.transient_visible);self.assertFalse(b.isVisible());self.assertFalse(p.settings['bubble'])
+  b.message('background refresh');b.redraw();p.apply_surface_visibility();b.size_transition.complete();APP.processEvents()
+  self.assertFalse(b.isVisible());self.assertFalse(p.settings['bubble'])
+ def test_opening_settings_from_click_preview_cancels_automatic_close(self):
+  p=self.pet;b=p.bubble;p.apply_settings(dict(bubble=False,bubble_mode='minimal'),save=False);p.show_click_panel()
+  self.assertTrue(p._click_panel_timer.isActive())
+  with patch('desktop_settings.autostart_enabled',return_value=False),patch('codex_startup.enabled',return_value=False):p.open_settings()
+  b.size_transition.complete();APP.processEvents()
+  self.assertFalse(p._click_panel_timer.isActive());self.assertFalse(b.transient_visible)
+  p.dismiss_click_panel();APP.processEvents()
+  self.assertEqual(b.panel_page,'settings');self.assertTrue(b.isVisible())
+ def test_auto_close_disables_a_persistent_card_and_drops_stale_navigation(self):
+  p=self.pet;b=p.bubble;p.apply_settings(dict(bubble=True,bubble_mode='auto'),save=False)
+  b._pending_navigation=('status',True);b._pending_mode='mini';b._pending_edge_compact=True
+  p.show_click_panel();self.assertIsNone(b._pending_navigation);self.assertIsNone(b._pending_mode);self.assertIsNone(b._pending_edge_compact)
+  p.dismiss_click_panel();APP.processEvents()
+  self.assertFalse(b.enabled);self.assertFalse(p.settings['bubble']);self.assertFalse(b.isVisible())
  def test_view_status_does_not_replace_saved_minimal_preference(self):
   p=self.pet;b=p.bubble;p.apply_settings({'bubble_mode':'minimal'})
   b.size_transition.complete();p.open_status();b.size_transition.complete();APP.processEvents()

@@ -2,6 +2,7 @@
 import ctypes,os,re,subprocess,sys,uuid
 from ctypes import wintypes
 from pathlib import Path
+from deployment_state import replace_file
 
 def _link_action(action):
     # Each worker owns its COM initialization; tolerate an existing apartment.
@@ -61,7 +62,7 @@ def write_shortcut(path,exe,arguments='',description='白龙桌宠增强版',*,s
         persistence=link.QueryInterface(IPersistFile);persistence.Save(str(temp),True)
     try:
         _link_action(save)
-        os.replace(temp,path)
+        replace_file(temp,path)
     except BaseException:
         try:temp.unlink(missing_ok=True)
         except OSError:pass
@@ -158,10 +159,10 @@ def shell_folder(csidl):
 def install_entries(exe,desktop=None,programs=None,previous_root=None):
     exe=Path(exe).absolute();desktop=Path(desktop) if desktop is not None else shell_folder(16)
     programs=Path(programs) if programs is not None else shell_folder(2)
-    write_shortcut(desktop/'白龙桌宠增强版.lnk',exe);write_shortcut(programs/'白龙桌宠增强版.lnk',exe)
-    alias=desktop/'白龙桌宠.lnk'
-    if not alias.is_file():return
-    try:target=Path(read_shortcut(alias)['target']).absolute()
-    except OSError:return
+    write_shortcut(desktop/'桌宠-小龙娘.lnk',exe);write_shortcut(programs/'白龙桌宠增强版.lnk',exe)
     roots=[exe.parent.parent.parent]+([Path(previous_root)] if previous_root else [])
-    if target.name.lower()=='bailongenhanced.exe' and any(target.parent.parent==root/'versions' for root in roots):alias.unlink()
+    for alias in (desktop/'白龙桌宠增强版.lnk',desktop/'白龙桌宠.lnk'):
+        if not alias.is_file():continue
+        try:target=Path(read_shortcut(alias)['target']).absolute()
+        except OSError:continue
+        if target.name.lower()=='bailongenhanced.exe' and any(target.parent.parent==root/'versions' for root in roots):alias.unlink()

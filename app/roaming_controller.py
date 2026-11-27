@@ -8,10 +8,10 @@ POLICY_KEYS=('wander_mode','wander_side','wander_zone','wander_horizontal_only',
 class RoamingController:
     def __init__(self,pet):
         self.pet=pet;self.reader=ForegroundGeometry();self.queue=[];self.last=None;self.context=None;self.window=None;self.checked_at=0;self.rest_pending=False
-        self.pending_start=False;self.paused_until=None;self.compact_owned=False
+        self.pending_start=False;self.paused_until=None;self.compact_owned=False;self.pending_kind=None
     def cancel(self):
         self.queue.clear();self.context=None;self.rest_pending=False
-        self.pending_start=False;self.paused_until=None;self.compact_owned=False
+        self.pending_start=False;self.paused_until=None;self.compact_owned=False;self.pending_kind=None
     def prepare_panel(self,now):
         """Collect before planning: the route uses the compact footprint."""
         p=self.pet;b=p.bubble
@@ -28,6 +28,7 @@ class RoamingController:
     def interrupt(self,now):
         p=self.pet
         if p.settings.get('panel_detached') or not (p.walking or self.pending_start or self.paused_until is not None):return
+        self.pending_kind=None
         if p.walking:
             # next() has already removed this leg; preserve it ahead of the
             # remaining route so opening a card does not discard the journey.
@@ -61,7 +62,8 @@ class RoamingController:
             self.window=current
         if not self.queue:
             if p.settings.get('wander_mode')!='window':self.window=None
-            self.last=plan((p.x(),p.y()),home,rect,footprint,p.settings,uniform,self.window)
+            self.last=plan((p.x(),p.y()),home,rect,footprint,p.settings,uniform,self.window,self.pending_kind)
+            self.pending_kind=None
             self.queue=list(self.last.points)
         if not self.queue:return None
         target=self.queue.pop(0)

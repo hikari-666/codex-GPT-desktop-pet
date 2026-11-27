@@ -135,6 +135,17 @@ class LocalWorkflowTests(unittest.TestCase):
         self.assertEqual(ssl_runtime_data(module),['--add-data',str(pem)+';.'])
         pem.unlink();module.write_text('standard ssl implementation');self.assertEqual(ssl_runtime_data(module),[])
 
+    def test_openssl_staging_handles_interpreter_dll_names_and_dependencies(self):
+        from build_release import stage_openssl
+        release=self.root/'openssl-release';internal=release/'_internal';internal.mkdir(parents=True)
+        for name in local.OPENSSL_DLLS:(internal/name.replace('-x64.dll','.dll')).write_bytes(name.encode())
+        stage_openssl(release)
+        for name in local.OPENSSL_DLLS:
+            original=name.replace('-x64.dll','.dll')
+            self.assertEqual((release/name).read_bytes(),name.encode())
+            self.assertEqual((release/original).read_bytes(),name.encode())
+            self.assertTrue((internal/original).is_file())
+
 class FrozenTlsAcceptanceTests(unittest.TestCase):
     def verify(self, flags):
         from contextlib import nullcontext

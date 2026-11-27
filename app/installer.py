@@ -353,7 +353,7 @@ class Installer(QWidget):
             for name in ('BailongEnhanced.vbs','白龙桌宠增强版.lnk'):
                 path=startup/name
                 if path.exists():path.unlink()
-            script="$s=New-Object -ComObject WScript.Shell\n$paths=@((Join-Path ([Environment]::GetFolderPath('Desktop')) '白龙桌宠增强版.lnk'),(Join-Path ([Environment]::GetFolderPath('Desktop')) '白龙桌宠.lnk'),(Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\\白龙桌宠增强版.lnk'))\nforeach($p in $paths){if(Test-Path -LiteralPath $p){$l=$s.CreateShortcut($p);if($l.TargetPath.StartsWith("+ps_string(ROOT)+",[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $p}}}"
+            script="$s=New-Object -ComObject WScript.Shell\n$paths=@((Join-Path ([Environment]::GetFolderPath('Desktop')) '桌宠-小龙娘.lnk'),(Join-Path ([Environment]::GetFolderPath('Desktop')) '白龙桌宠增强版.lnk'),(Join-Path ([Environment]::GetFolderPath('Desktop')) '白龙桌宠.lnk'),(Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs\\白龙桌宠增强版.lnk'))\nforeach($p in $paths){if(Test-Path -LiteralPath $p){$l=$s.CreateShortcut($p);if($l.TargetPath.StartsWith("+ps_string(ROOT)+",[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $p}}}"
             subprocess.run(['powershell.exe','-NoProfile','-Command',script],creationflags=0x08000000,capture_output=True)
             import winreg
             try:winreg.DeleteKey(winreg.HKEY_CURRENT_USER,r'Software\Microsoft\Windows\CurrentVersion\Uninstall\BailongEnhanced')
