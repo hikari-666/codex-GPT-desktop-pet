@@ -1,4 +1,4 @@
-# 小龙娘定制版
+# 小龙娘桌宠-个人定制版
 
 基于 [Wunsch2048/codex-bailong-desktop-pet](https://github.com/Wunsch2048/codex-bailong-desktop-pet) **v1.9.0（367c419）** 的个人定制源码，保留上游的 Codex 任务状态、额度和 Token 统计等功能，主要调整桌宠交互和自主行为。
 
