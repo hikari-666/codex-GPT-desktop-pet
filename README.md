@@ -1,16 +1,25 @@
 # 小龙娘桌宠-个人定制版
 
-基于 [Wunsch2048/codex-bailong-desktop-pet](https://github.com/Wunsch2048/codex-bailong-desktop-pet) **v1.9.0（367c419）** 的个人定制源码，保留上游的 Codex 任务状态、额度和 Token 统计等功能，主要调整桌宠交互和自主行为。
+基于 [Wunsch2048/codex-bailong-desktop-pet](https://github.com/Wunsch2048/codex-bailong-desktop-pet) **v1.10.0（9394b91）** 的个人定制源码，保留上游的 Codex 任务状态、额度和 Token 统计等功能，主要调整桌宠交互和自主行为。
 
 本仓库用于展示源码与定制改动，不提供定制安装器、发行包或独立更新通道。仓库内的上游安装、构建和发布文档作为历史源码保留。
 
 ![上游白龙桌宠封面](docs/media/cover.png)
 
+## 本次上游升级
+
+- 周额度按片段估算，优先比较用法接近的片段，并记录有明确依据的速度档位；提示中可查看观察进度、估算范围及暂时无法判断涨跌的原因。
+- 历史额度图将浅色柱标为“容量估算”，悬停显示估算范围。
+- 额度详情和日历按本地时区显示重置时间，跨夏令时的周期显示起止两端时区。
+- 改进远控、显示缩放切换后的屏幕边界和人物尺寸恢复；置顶时保持人物与卡片层级，修正时不抢输入焦点。
+
+以上改进随上游 v1.10.0 合入，原有定制继续保留。[查看上游版本说明](https://github.com/Wunsch2048/codex-bailong-desktop-pet/releases/tag/v1.10.0)。
+
 ## 定制内容
 
-- 点击桌宠时保留原有点击动作，同时临时显示完整状态面板；约 3 秒后完全关闭。面板关闭按钮也直接关闭，不收为胶囊。
+- 点击桌宠时保留原有点击动作，同时临时显示完整状态面板；3000 毫秒后完全关闭，再次点击重新计时。进入设置或聊天后取消自动关闭，面板关闭按钮也直接关闭，不收为胶囊。
 - 调整自主随机行为和偏好动作的权重，具体口径见下表。
-- 手动活动区外通过地面动作返回区内；区内飞行优先选择上下方向，位于上、下三分之一区域时优先飞向另一端。
+- 手动活动区外通过地面动作返回区内；区内飞行优先选择上下方向，位于上、下三分之一区域时优先飞向另一端，中间上下均可。允许斜飞，走跑沿用水平移动规则。
 - 桌面入口名称固定为“桌宠-小龙娘”。
 - 维护页移除“下载并安装”按钮，保留更新检查与说明；素材下载功能保留。
 - 沿用已有设置，升级仅补充缺失的默认项。
@@ -43,6 +52,11 @@
 ```powershell
 python tools/check_source.py test_roaming test_roaming_interaction.AutonomousBoundaryTests test_locomotion test_app_updates test_entry_icon
 ```
+
+本次 Windows 定制升级已完成 38 个模块、520 项相关回归，33 项隔离原生定制交互检查，以及 4 档缩放和冻结程序 TLS 检查。检查包括真实三秒计时、重复点击、设置和聊天取消自动关闭、活动区路线及上游显示修复；本地替换后另核验了实际运行版本、额度读取、设置与历史数据保留、唯一快捷方式。个人设置、账号、统计数据库和部署回执不上传。
+
+四档缩放中的首次 2x 原生检查曾出现异常；未修改产品代码或原断言，原冻结包随后两次复测通过，但首次异常原因尚未确认。上述结果不代表完整发布验收、长期挂机、真实远控／显示模式切换或 macOS／Linux 运行验证，本仓库也不发布定制安装包。
+
 ## 来源与许可
 
 直接上游：[Wunsch2048/codex-bailong-desktop-pet](https://github.com/Wunsch2048/codex-bailong-desktop-pet)。原有角色形象、动作及基础程序来自 [jingh12312-rgb/bailong-desktop-pet](https://github.com/jingh12312-rgb/bailong-desktop-pet)。感谢上游作者及 [Kki1ds](https://github.com/Kki1ds)、[helantianshen](https://github.com/helantianshen) 等社区贡献者；本定制保留上游的来源、素材和许可说明。

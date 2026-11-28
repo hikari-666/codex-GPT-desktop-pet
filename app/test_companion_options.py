@@ -70,6 +70,15 @@ class Changes(unittest.TestCase):
   self.assertFalse(p._click_panel_timer.isActive());self.assertFalse(b.transient_visible);self.assertFalse(b.isVisible());self.assertFalse(p.settings['bubble'])
   b.message('background refresh');b.redraw();p.apply_surface_visibility();b.size_transition.complete();APP.processEvents()
   self.assertFalse(b.isVisible());self.assertFalse(p.settings['bubble'])
+ def test_repeated_pet_click_restarts_the_full_three_second_window(self):
+  p=self.pet;b=p.bubble;p.apply_settings(dict(bubble=False,bubble_mode='minimal'),save=False)
+  with patch.object(p,'choose') as choose:
+   p.single_click();b.size_transition.complete();QTest.qWait(1800)
+   p.single_click();b.size_transition.complete();QTest.qWait(1300)
+  self.assertEqual(choose.call_count,2);self.assertTrue(b.isVisible());self.assertTrue(b.transient_visible)
+  self.assertTrue(p._click_panel_timer.isActive());self.assertGreater(p._click_panel_timer.remainingTime(),1200)
+  QTest.qWait(1900);APP.processEvents()
+  self.assertFalse(p._click_panel_timer.isActive());self.assertFalse(b.transient_visible);self.assertFalse(b.isVisible())
  def test_opening_settings_from_click_preview_cancels_automatic_close(self):
   p=self.pet;b=p.bubble;p.apply_settings(dict(bubble=False,bubble_mode='minimal'),save=False);p.show_click_panel()
   self.assertTrue(p._click_panel_timer.isActive())
@@ -78,6 +87,12 @@ class Changes(unittest.TestCase):
   self.assertFalse(p._click_panel_timer.isActive());self.assertFalse(b.transient_visible)
   p.dismiss_click_panel();APP.processEvents()
   self.assertEqual(b.panel_page,'settings');self.assertTrue(b.isVisible())
+ def test_opening_chat_from_click_preview_cancels_automatic_close(self):
+  p=self.pet;b=p.bubble;p.apply_settings(dict(bubble=False,bubble_mode='minimal'),save=False);p.show_click_panel()
+  self.assertTrue(p._click_panel_timer.isActive());p.open_chat();b.size_transition.complete();APP.processEvents()
+  self.assertFalse(p._click_panel_timer.isActive());self.assertFalse(b.transient_visible)
+  QTest.qWait(3150);p.dismiss_click_panel();APP.processEvents()
+  self.assertEqual(b.panel_page,'chat');self.assertTrue(b.isVisible())
  def test_auto_close_disables_a_persistent_card_and_drops_stale_navigation(self):
   p=self.pet;b=p.bubble;p.apply_settings(dict(bubble=True,bubble_mode='auto'),save=False)
   b._pending_navigation=('status',True);b._pending_mode='mini';b._pending_edge_compact=True
