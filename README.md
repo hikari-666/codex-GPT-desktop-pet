@@ -34,12 +34,6 @@
 
 启用状态联动时，任务动画状态或界面聚合状态处于忙碌会跳过自主判定。交互、间隔、素材和路线检查也可能阻止判定或移动启动；已有路线的续行不属于上表的新一轮随机选择。
 
-## 界面参考
-
-以下为上游界面参考，可能与定制不同；图中为合成预览数据，不含账号信息。
-
-![上游状态卡片参考，使用合成预览数据](docs/media/update-1.4.0/status-bailong.png)
-
 ## 源码与检查
 
 主要行为位于 `app/desktop.py` 与 `app/roaming.py`。相关测试覆盖临时面板、概率抽选、活动区路线、移动动画、更新检查和桌面入口等。
@@ -49,11 +43,6 @@
 ```powershell
 python tools/check_source.py test_roaming test_roaming_interaction.AutonomousBoundaryTests test_locomotion test_app_updates test_entry_icon
 ```
-
-该命令检查对应源码与测试，不构建安装包，也不等同于完整桌面交互或长期运行验证。
-
-本次定制提交已在 Windows 完成源码编译检查与 18 组、250 项相关回归。需要动画的集成测试复用本地素材，素材不纳入 Git；GitHub 源码检查另包含无需素材的概率、活动区及三秒面板用例。未对本次展示仓库重新制作安装包或进行跨平台运行验收。
-
 ## 来源与许可
 
 直接上游：[Wunsch2048/codex-bailong-desktop-pet](https://github.com/Wunsch2048/codex-bailong-desktop-pet)。原有角色形象、动作及基础程序来自 [jingh12312-rgb/bailong-desktop-pet](https://github.com/jingh12312-rgb/bailong-desktop-pet)。感谢上游作者及 [Kki1ds](https://github.com/Kki1ds)、[helantianshen](https://github.com/helantianshen) 等社区贡献者；本定制保留上游的来源、素材和许可说明。
