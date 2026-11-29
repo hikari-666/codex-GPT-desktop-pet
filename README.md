@@ -59,6 +59,8 @@ python tools/check_source.py test_roaming test_roaming_interaction.AutonomousBou
 
 本地替换后曾发生一次 Windows 原生堆损坏崩溃（`0xc0000374`）。离线展开新旧转储后，发现旧 v1.7.0 也有相同的前 15 帧检测路径，涉及 PySide 对象包装与应用事件过滤。此路径早于本次升级，但检测位置不能证明最初的内存破坏原因。现有证据不足以确定修复方案，未据此修改功能或升级依赖，也不将重启后继续运行表述为问题已修复。转储只在本机保留，不上传。
 
+后续将检测点缩小到包装器属性查询所产生的临时 `QVariant` 共享存储释放，但转储缺少关键对象和分配头，仍未确定原始破坏点。另用隔离、静音、禁网的 Windows 源码实例完成 60 轮、420 次面板及控件生命周期操作，未复现目标崩溃。首轮曾被诊断文件写锁中断；仅给诊断 IO 加入有界重试并自检后完成第二轮，保留首轮失败记录，未修改产品或放宽 GUI 断言。
+
 ## 来源与许可
 
 直接上游：[Wunsch2048/codex-bailong-desktop-pet](https://github.com/Wunsch2048/codex-bailong-desktop-pet)。原有角色形象、动作及基础程序来自 [jingh12312-rgb/bailong-desktop-pet](https://github.com/jingh12312-rgb/bailong-desktop-pet)。感谢上游作者及 [Kki1ds](https://github.com/Kki1ds)、[helantianshen](https://github.com/helantianshen) 等社区贡献者；本定制保留上游的来源、素材和许可说明。
