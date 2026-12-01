@@ -398,7 +398,7 @@ class DesktopPet(EnhancedPet):
         if sys.platform=='win32' and self.enhanced_ready and not self.dragging:
             from ctypes import wintypes
             msg=wintypes.MSG.from_address(int(message))
-            if msg.message in (0x007E,0x02E0): # WM_DISPLAYCHANGE, WM_DPICHANGED
+            if msg.message in (0x001A,0x007E,0x02E0): # WM_SETTINGCHANGE, WM_DISPLAYCHANGE, WM_DPICHANGED
                 self.request_display_reflow()
             if msg.message==0x84: # WM_NCHITTEST. Preserve soft alpha in the layered window.
                 from native_coordinates import client_position,message_position
@@ -952,15 +952,32 @@ class DesktopPet(EnhancedPet):
         self.request_display_reflow()
 
     def ensure_on_screen(self):
+        if getattr(self,'_native_dpi_refreshing',False):return
         super().ensure_on_screen()
         if getattr(self,'edge_dock',None):self.edge_dock.reconcile()
         if getattr(self,'enhanced_ready',False):
+            self.request_native_dpi_refresh()
             if sys.platform=='win32' and QApplication.platformName()=='windows' and self.isVisible() and not self.dragging and not self.edge_dock.active:
                 from native_coordinates import keep_window_in_work_area
                 scale=(self._surface_preview or self.settings)['scale']
                 if keep_window_in_work_area(int(self.winId()),logical_size=round(256*scale),qt_ratio=self.devicePixelRatioF()):
                     self.position_bubble()
             self.request_decode_sync()
+
+    def request_native_dpi_refresh(self):
+        if (sys.platform!='win32' or QApplication.platformName()!='windows' or not self.isVisible()
+                or self.dragging or getattr(self,'_native_dpi_refreshing',False)):return
+        now=time.monotonic()
+        if now<getattr(self,'_next_native_dpi_check',0.):return
+        self._next_native_dpi_check=now+2
+        def refresh():
+            if not self.isVisible() or self.dragging:return
+            from native_coordinates import refresh_window_dpi
+            self._native_dpi_refreshing=True
+            try:changed=refresh_window_dpi(int(self.winId()),self.devicePixelRatioF())
+            finally:self._native_dpi_refreshing=False
+            if changed:self.request_display_reflow();self.request_decode_sync()
+        QTimer.singleShot(0,self,refresh)
 
     def request_display_reflow(self):
         if not getattr(self,'_visibility_ready',False):return
@@ -1552,6 +1569,7 @@ class DesktopPet(EnhancedPet):
             if self.settings_dialog:self.settings_dialog.reload()
         except (OSError,ValueError) as error:QMessageBox.warning(self.settings_dialog,'恢复失败',str(error))
     def record_state(self):
+        self.request_native_dpi_refresh()
         if self.settings['window_layer']=='top':self.sync_attached_panel_stack()
         path=STATE_DIR/'runtime.json';value=super().runtime_state()
         now=time.monotonic()

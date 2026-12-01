@@ -4,6 +4,8 @@ Never divide a global position by DPR: mixed-DPI monitors have distinct origins.
 The client-size ratio also accounts for fractional-DPI rounding by Windows.
 """
 import ctypes
+import math
+import os
 from functools import lru_cache
 from ctypes import wintypes
 
@@ -22,6 +24,12 @@ def window_api():
     api.GetWindowRect.restype=wintypes.BOOL
     api.GetDpiForWindow.argtypes=[wintypes.HWND]
     api.GetDpiForWindow.restype=wintypes.UINT
+    api.GetWindowDpiAwarenessContext.argtypes=[wintypes.HWND]
+    api.GetWindowDpiAwarenessContext.restype=ctypes.c_void_p
+    api.GetAwarenessFromDpiAwarenessContext.argtypes=[ctypes.c_void_p]
+    api.GetAwarenessFromDpiAwarenessContext.restype=ctypes.c_int
+    api.SendMessageW.argtypes=[wintypes.HWND,wintypes.UINT,wintypes.WPARAM,wintypes.LPARAM]
+    api.SendMessageW.restype=ctypes.c_ssize_t
     api.SetWindowPos.argtypes=[wintypes.HWND,wintypes.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,wintypes.UINT]
     api.SetWindowPos.restype=wintypes.BOOL
     api.MonitorFromWindow.argtypes=[wintypes.HWND,wintypes.DWORD]
@@ -42,6 +50,26 @@ def client_position(hwnd,x,y,width,height,api=None):
 
 def message_position(lparam):
     return ctypes.c_short(lparam&0xffff).value,ctypes.c_short((lparam>>16)&0xffff).value
+
+
+def refresh_window_dpi(hwnd,qt_ratio,api=None):
+    """Re-read Qt's screen metrics through this window's DPI-aware context."""
+    # Explicit Qt scaling and rounding are user/test policy, not stale metrics.
+    if any(os.environ.get(key) for key in ('QT_SCREEN_SCALE_FACTORS','QT_DEVICE_PIXEL_RATIO','QT_FONT_DPI')):return False
+    if os.environ.get('QT_ENABLE_HIGHDPI_SCALING')=='0':return False
+    if os.environ.get('QT_SCALE_FACTOR_ROUNDING_POLICY','PassThrough').lower()!='passthrough':return False
+    try:
+        if float(os.environ.get('QT_SCALE_FACTOR','1'))!=1 or not math.isfinite(qt_ratio) or qt_ratio<=0:return False
+    except (TypeError,ValueError):return False
+    api=window_api() if api is None else api
+    dpi=api.GetDpiForWindow(hwnd)
+    if not dpi or abs(qt_ratio-dpi/96)<.01:return False
+    context=api.GetWindowDpiAwarenessContext(hwnd)
+    if not context or api.GetAwarenessFromDpiAwarenessContext(context)!=2:return False
+    # WM_SETTINGCHANGE is synchronous-only. The caller defers this off the
+    # current layout stack; the window's PM context makes Qt read the real DPI.
+    api.SendMessageW(hwnd,0x001A,0,0)
+    return True
 
 
 def keep_window_in_work_area(hwnd,api=None,*,logical_size=None,qt_ratio=None):
