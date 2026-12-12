@@ -4,7 +4,7 @@ from pathlib import Path
 from functools import lru_cache
 
 def paths_file():
-    from platform_paths import data_dir
+    from storage_locations import data_dir
     return data_dir()/'connection-paths.json'
 
 @lru_cache(maxsize=8)
@@ -195,7 +195,7 @@ def check_connection(query_quota=True,cancel=None):
             code=getattr(error,'code','unavailable');code=code if code in ('authentication','network','timeout','cli_missing','wsl_stopped') else 'unavailable'
             report['quota_error_code']=code;report['capabilities']['quota']=sample('unavailable',code)
     elif not report['cli_found']:report['capabilities']['quota']=sample('unavailable','cli_missing')
-    from platform_paths import data_dir
+    from storage_locations import data_dir
     root=data_dir()
     try:
         config=json.loads((root/'chat.json').read_text(encoding='utf-8'));report['chat_configured']=bool(config.get('providers'))
@@ -208,7 +208,7 @@ def connection_summary(r):
            'CLI：'+('已找到' if r.get('cli_found') else '未找到，请先打开 Codex'),
            '本机状态 / Token：'+('已找到会话日志' if r.get('session_log_found') else '尚无会话，请在 Codex 中发送一次消息'),
            '账户额度：'+('查询成功' if r.get('quota_read') else '暂不可用，请检查 Codex 登录、网络及 CLI'),
-           '自动已读：'+('支持当前 Codex 本地标记' if r.get('read_tracking_available') else '当前版本无可读标记，可点桌宠图标确认'),
+           '自动已读：'+('支持当前 Codex 本地标记' if r.get('read_tracking_available') else '当前版本无可读标记，可点标题旁的勾号标为已读'),
            '独立闲聊：'+('已有服务配置；密钥仅属于当前机器用户' if r.get('chat_configured') else '需在聊天页单独配置模型服务'),
            '数据目录：'+r.get('codex_home','')]
     return '\n'.join(lines)

@@ -36,7 +36,8 @@ def store(db,stamp,deadline,remaining,source='log',plan='',boundary=None,reset_k
     db.execute('''INSERT INTO quota_observations VALUES(?,?,?,?,?,?,?)
         ON CONFLICT(stamp,deadline,remaining) DO UPDATE SET
         source=CASE WHEN excluded.source='live' THEN 'live' ELSE source END,
-        plan=CASE WHEN excluded.plan!='' THEN excluded.plan ELSE plan END,
+        plan=CASE WHEN source='live' AND excluded.source!='live' AND plan!='' THEN plan
+                  WHEN excluded.plan!='' THEN excluded.plan ELSE plan END,
         boundary=COALESCE(excluded.boundary,boundary),
         reset_kind=CASE WHEN excluded.reset_kind!='' THEN excluded.reset_kind ELSE reset_kind END''',
         (stamp,deadline,remaining,source,str(plan or '').lower()[:40],boundary,reset_kind))
@@ -54,7 +55,7 @@ def record_line(db,line):
         from token_analytics import stamp_of
         stamp=stamp_of(obj)
         for w in windows_from_limits(limits):
-            if w['name']=='一周':store(db,stamp,w.get('resetsAt'),w['remaining'],plan=limits.get('plan_type'))
+            if w['name']=='一周':store(db,stamp,w.get('resetsAt'),w['remaining'],plan=w.get('plan'))
     except (ValueError,TypeError,AttributeError):return
 
 
@@ -103,16 +104,41 @@ def capacity_doubled(previous,remaining,plan):
 
 def partition(samples):
     """Confirm rises before they affect a cycle; concurrent logs can lag."""
-    cycles=[];current=None;last=None
+    cycles=[];current=None;last=None;live_stamp=None;pending_plan=None
     for sample in samples:
         stamp,deadline,remaining,source,plan,boundary,kind=sample
         if not valid_sample(stamp,deadline,remaining):continue
         if last and stamp<=last[0]:continue
         change='';candidate=None
         if current:
-            if deadline<current['deadline']-1800:continue  # An old concurrent log arrived late.
+            plan_change=bool(plan and current['plan'] and plan!=current['plan'])
+            if plan_change and source!='live' and live_stamp is not None and stamp-live_stamp<=180:
+                if not pending_plan or pending_plan[4]!=plan:pending_plan=sample
+                continue
+            # A live account switch may legitimately return to an earlier deadline.
+            # A delayed rollout alone cannot override a different live plan.
+            if deadline<current['deadline']-1800 and not (plan_change and source=='live'):continue
             candidate=current.pop('rise_candidate',None)
-            if plan and current['plan'] and plan!=current['plan']:change='changed'
+            if plan_change:
+                change='changed'
+                # Older clients persisted the previous account's refill as this
+                # sample's boundary. Never move the switch before its evidence.
+                # A delayed, conflicting log cannot displace the live plan.
+                # When live confirmation follows, retain its first matching
+                # log boundary so the intervening usage follows that plan.
+                if (source=='live' and pending_plan and pending_plan[4]==plan
+                        and last[0]<pending_plan[0]<stamp and stamp-pending_plan[0]<=180
+                        and abs(pending_plan[1]-deadline)<=1800):
+                    candidate=pending_plan
+                    boundary=pending_plan[0]
+                else:boundary=stamp
+            elif (remaining==last[2]==100 and deadline>current['deadline']
+                    and (current.get('rolling_full_deadline') or deadline>current['deadline']+1800)
+                    and stamp<current['deadline']-120 and stamp-last[0]<=1800
+                    and abs(deadline-stamp-WEEK)<=300 and abs(last[1]-last[0]-WEEK)<=300):
+                # While full, the service can keep reporting a week from the
+                # observation. Keep tracking it once the drift crosses a window boundary.
+                current.update(deadline=deadline,rolling_full_deadline=True)
             elif deadline>current['deadline']+1800:
                 if stamp>=current['deadline']-120:change='natural'
                 elif remaining-last[2]>=10:change='extra'
@@ -147,16 +173,24 @@ def partition(samples):
                 continue
         if current is None or change:
             if current:
+                if boundary is not None and not last[0]<boundary<=stamp:boundary=None
                 current['end']=min(boundary or stamp,current['deadline']) if change=='natural' else (boundary or stamp)
                 current['closed']=True
             start=(boundary if boundary else deadline-WEEK) if not current or change=='natural' else (boundary or stamp)
             start=min(stamp,max(deadline-WEEK,start))
+            if current and change!='natural':start=current['end']
+            if current and change=='natural':
+                # A small deadline correction must not overlap the previous
+                # week or open a gap. Leave truly unobserved weeks unfilled.
+                if start<=current['end']+120:start=current['end']
             current=dict(id=f'{int(start)}:{int(deadline)}',start=start,deadline=deadline,
                 kind=change or (kind if kind in ('natural','extra') else 'inferred'),plan=plan,
                 samples=[],closed=False,end=None)
             cycles.append(current)
             if candidate and boundary==candidate[0]:current['samples'].append(candidate)
+        pending_plan=None
         if plan:current['plan']=plan
+        if source=='live':live_stamp=stamp
         current['samples'].append(sample);last=sample
     return cycles
 
@@ -186,13 +220,17 @@ def quota_segments(db,cycle,known_by=None):
     for sample in cycle['samples']:
         stamp,_,remaining,*_=sample
         if stamp<latest_change:continue
-        if (last is None or stamp-last[0]>SEGMENT_MAX_GAP or remaining>last[2]+1
-                or remaining>anchor[2]):
-            anchor=sample
-        last=sample
-        drop=anchor[2]-remaining
+        if last is None or remaining>min(last[1],anchor[1])+1:
+            anchor=(stamp,remaining)
+        elif stamp-last[0]>SEGMENT_MAX_GAP:
+            # Restart timing across a gap without reclaiming a rounded point.
+            anchor=(stamp,min(remaining,anchor[1]))
+        last=(stamp,remaining)
+        # A one-point rebound can repeat after each segment. Keep the previous
+        # endpoint so the same quota drop is counted only once.
+        drop=anchor[1]-remaining
         if drop<SEGMENT_DROP:continue
-        start=anchor[0];anchor=sample
+        start=anchor[0];anchor=last
         if remaining<=0:continue  # The meter clips at zero; the interval's real drop is unknown.
         workload=profile(db,start,stamp,known_by)
         tokens=workload['tokens'] or token_span(db,start,stamp)[0]
@@ -306,9 +344,16 @@ def summarize_cycles(db,now=None,complete=True,pending=False,*,segmented=False,s
         samples=c['samples']
         if not samples:continue
         first,last=samples[0],samples[-1]
-        closed=c['closed'] or c['deadline']<=now
-        end=c['end'] or min(now,c['deadline'])
-        used,records=token_span(db,c['start']-.001,end)
+        # Keep the original deadline for partitioning and identity. Closing
+        # a cycle must not revert its last accepted reset time to the first estimate.
+        reset_at=last[1]
+        closed=c['closed'] or reset_at<=now
+        end=c['end'] or min(now,reset_at)
+        # A transition event belongs to the new period. Current observations
+        # include the last sample, while a closed interval excludes its end.
+        upper='<' if closed else '<='
+        used,records=db.execute(f'''SELECT COALESCE(SUM(tokens),0),COUNT(*) FROM usage
+            WHERE stamp>=? AND stamp{upper}?''',(c['start'],end)).fetchone()
         observed,observed_records=token_span(db,first[0],last[0])
         drop=first[2]-last[2]
         fresh=closed or now-last[0]<=900
@@ -326,7 +371,7 @@ def summarize_cycles(db,now=None,complete=True,pending=False,*,segmented=False,s
         eligible=bool(valid and drop>=20 and len({s[2] for s in samples})>=3 and
             model and model!='未识别模型' and share>=.7 and known)
         recent=recent_reference_totals(db,samples,drop,estimate) if not segmented and c is periods[-1] and not closed and valid and drop>=REFERENCE_BADGE_DROP else []
-        result.append(dict(id=c['id'],start=c['start'],end=end,through=last[0],reset_at=c['deadline'],
+        result.append(dict(id=c['id'],start=c['start'],end=end,through=last[0],reset_at=reset_at,interval_version=2,
             kind=c['kind'],closed=closed,remaining=last[2],used=used,records=records,
             estimated_total=estimate,per_percent=estimate/100 if estimate else None,
             reference_total=round(observed*100/drop) if reference_valid else None,
@@ -483,7 +528,12 @@ def snapshot(db,cycle,now,complete,progress):
                 db.execute('INSERT OR REPLACE INTO quota_cycle_snapshots VALUES(?,?)',(item['id'],record))
         elif item['closed'] and item['id'] in cached:
             try:
-                cycles[i]=dict(json.loads(cached[item['id']]),cached=True)
+                record=json.loads(cached[item['id']])
+                # An older partition can share the ID but cover a different span.
+                if not isinstance(record,dict) or any(
+                    record.get(key)!=item[key] for key in ('start','end','reset_at','interval_version')
+                ):continue
+                cycles[i]=dict(record,cached=True)
                 restored=True
                 if cycles[i].get('comparison_scope')!='previous':
                     cycles[i].update(change=None,baseline=None,comparison_reason='历史对比口径待刷新')

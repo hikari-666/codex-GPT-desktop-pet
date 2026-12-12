@@ -13,7 +13,7 @@ REASONS={
     'logs_missing':'尚无本机日志；打开 Codex 并发送一次消息。',
     'logs_unreadable':'日志读取受限；检查目录与访问权限。',
     'logs_schema':'暂不识别日志格式；保留已有状态。',
-    'read_missing':'缺少已读证据；可点完成图标手动确认。',
+    'read_missing':'缺少已读证据，可点标题旁的勾号标为已读。',
     'read_schema':'当前已读格式不支持；可手动确认。',
     'database_busy':'数据库暂忙，稍后自动重试。',
     'index_maintenance':'正在整理本机统计索引，已有统计会保留；完成后继续更新。',
@@ -37,6 +37,7 @@ REASONS={
     'ipc_protocol':'实时协议暂不兼容，普通日志状态仍独立工作。',
     'ipc_waiting':'实时通道已连接，等待会话快照。',
     'ipc_ready':'实时会话快照读取正常。',
+    'compaction_hook':'桌面实时通道未就绪，正在使用本机已启用的压缩钩子。',
     'stale':'暂未收到新的检测结果，保留上次数据。',
     'unavailable':'读取暂不可用，稍后重试。',
 }
