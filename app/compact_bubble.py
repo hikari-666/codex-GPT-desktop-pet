@@ -830,7 +830,7 @@ class CompactBubble(Bubble):
             self.status_indicator.session_summary='/'.join('压缩' if v.get('compacting') and v['state']!='waiting' else LABELS.get(v['state'],'待命').removesuffix('中') for v in selected)+(' +'+str(extra) if extra else '')
             self.island.refresh();return
         title=getattr(self,'_status_title',None)
-        if title is None or not self.status_view.isVisible():
+        if title is None or self.status_view.isHidden():
             self.redraw();return
         if not self.size_transition.preparing and self._task_layout_changed():
             self.size_transition.begin(status_layout=True)

@@ -218,4 +218,84 @@ class SegmentTests(unittest.TestCase):
         self.assertEqual(calls.count(self.seam),1)
         self.assertLessEqual(self.p.frames.qsize(),6)
 
+    def prepared_tail(self):
+        self.s.profile=self.profile;self.s.phase='enter';self.s.prewarm(self.p,16)
+        self.assertTrue(self.s.tail.ready.wait(4));self.assertIsNone(self.s.tail.error)
+        frames=[self.s.tail.first]
+        while True:
+            raw,delay,index=self.s.tail.frames.get(timeout=4)
+            if raw is None:
+                self.assertIsNone(index);break
+            frames.append((raw,delay,index))
+        self.s.warmer.join(timeout=4);self.assertFalse(self.s.warmer.is_alive())
+        return frames
+
+    def test_repeated_prewarm_reuses_body_and_seam_with_identical_original_tail(self):
+        import zlib
+        first=self.prepared_tail();cached=dict(self.p.loop_cache.entries)
+        calls=[];original=Image.open
+        def counted(path,*args,**kwargs):
+            calls.append(Path(path));return original(path,*args,**kwargs)
+        with patch('sustained_player.Image.open',side_effect=counted),patch('sustained_player.zlib.compress',wraps=zlib.compress) as compress:
+            second=self.prepared_tail()
+        self.assertEqual(first,second);self.assertEqual(calls,[self.source]);compress.assert_not_called()
+        self.assertEqual(dict(self.p.loop_cache.entries),cached)
+        self.assertGreaterEqual(self.p.loop_cache.stats()['hits'],2)
+
+    def test_new_prewarm_evicts_old_lru_for_actual_packed_cost(self):
+        import zlib
+        self.p.loop_cache=__import__('loop_cache').DecodedLoopCache(limit=240)
+        self.p.loop_cache.put('old-lru',[(b'old',.042,0)],190,entry_limit=240)
+        original=zlib.compress
+        def sized(raw,*args):
+            return original(raw,*args).ljust(30,b'\0')
+        with patch('sustained_player.zlib.compress',side_effect=sized):self.prepared_tail()
+        cache=self.p.loop_cache
+        self.assertIsNone(cache.get('old-lru'))
+        self.assertIsNotNone(cache.get(StreamPlayer.cache_key(self.source,16,3,6)))
+        self.assertIsNotNone(cache.get(StreamPlayer.cache_key(self.seam,16,0,1)))
+        self.assertEqual(cache.stats()['bytes'],180);self.assertLessEqual(cache.stats()['bytes'],240)
+
+    def test_skipped_body_only_resizes_seeds_and_original_tail(self):
+        import zlib
+        cache=self.p.loop_cache
+        cache.skip(StreamPlayer.cache_key(self.source,16,3,6))
+        cache.skip(StreamPlayer.cache_key(self.seam,16,0,1))
+        resized=[];original=Image.Image.resize
+        def counted(image,*args,**kwargs):
+            if image.mode=='RGBA':resized.append(image.getpixel((0,0))[0])
+            return original(image,*args,**kwargs)
+        with patch.object(Image.Image,'resize',counted),patch('sustained_player.zlib.compress',wraps=zlib.compress) as compress:
+            tail=self.prepared_tail()
+        self.assertEqual(resized,[120,60,140,160,180])
+        self.assertEqual(compress.call_count,2)
+        self.assertEqual([index for _,_,index in tail],[7,8,9])
+        self.assertEqual(cache.stats()['bytes'],0)
+
+    def test_oversized_prewarm_stops_packing_without_losing_tail(self):
+        import zlib
+        self.p.loop_cache=__import__('loop_cache').DecodedLoopCache(limit=60)
+        original=zlib.compress;calls=[]
+        def oversized(raw,*args):
+            calls.append(raw[0]);return original(raw,*args).ljust(40,b'\0')
+        with patch('sustained_player.zlib.compress',side_effect=oversized):tail=self.prepared_tail()
+        self.assertEqual(calls,[120,60])
+        self.assertEqual([index for _,_,index in tail],[7,8,9])
+        self.assertEqual(self.p.loop_cache.stats()['bytes'],0)
+
+    def test_cancelled_prewarm_does_not_publish_partial_body(self):
+        import threading,zlib
+        entered=threading.Event();release=threading.Event();original=zlib.compress
+        self.s.profile=self.profile;self.s.phase='enter'
+        def paused(raw,*args):
+            if raw[0]==60:entered.set();release.wait(4)
+            return original(raw,*args)
+        with patch('sustained_player.zlib.compress',side_effect=paused):
+            self.s.prewarm(self.p,16);worker=self.s.warmer
+            try:
+                self.assertTrue(entered.wait(4));self.s.cancel()
+            finally:release.set();worker.join(timeout=4)
+        self.assertFalse(worker.is_alive())
+        self.assertIsNone(self.p.loop_cache.get(StreamPlayer.cache_key(self.source,16,3,6)))
+
 if __name__=='__main__':unittest.main()

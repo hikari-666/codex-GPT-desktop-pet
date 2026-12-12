@@ -99,7 +99,6 @@ class SustainedPlayback:
         def run():
             try:
                 if stop.is_set():return
-                cache.begin(('sustained-working-set',size),reserve=cache.limit,cancel=stop.is_set)
                 for path,start,end in jobs:
                     if stop.is_set():return
                     key=StreamPlayer.cache_key(path,size,start,end);existing=cache.get(key)
@@ -114,8 +113,10 @@ class SustainedPlayback:
                     packed=[];cost=0;opened(path)
                     with Image.open(path) as image:
                         if existing is None:
+                            seed_starts={start}|({v['start'] for v in choices} if source else set())
                             for index in range(start,end+1):
                                 if stop.is_set():return
+                                if not collect and index not in seed_starts:continue
                                 image.seek(index);image.load();STATS.add('decoded_frames')
                                 raw=image.convert('RGBA').resize((size,size),Image.Resampling.LANCZOS).tobytes()
                                 data=zlib.compress(raw,1);delay=max(.015,float(image.info.get('duration',1000/24))/1000)
@@ -125,8 +126,9 @@ class SustainedPlayback:
                                         if index==v['start']:seeds[StreamPlayer.cache_key(path,size,index,end)]=(data,delay)
                                 if collect:
                                     cost+=len(data)
-                                    if cost>entry_limit or cost+cache.stats()['bytes']>cache.limit:cache.skip(key);packed=[];collect=False
-                                    else:packed.append((data,delay,index))
+                                    if cost>entry_limit:cache.skip(key);packed=[];collect=False
+                                    elif cache.begin(key,reserve=cost,cancel=stop.is_set):packed.append((data,delay,index))
+                                    else:packed=[];collect=False
                             if packed and not stop.is_set():cache.put(key,packed,cost,entry_limit=entry_limit,cancel=stop.is_set)
                         if source:
                             ready.set();STATS.add('shared_body_tail_reads')

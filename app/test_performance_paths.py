@@ -28,6 +28,23 @@ class StatusCostTests(unittest.TestCase):
   self.b.roster.observe(dict(session='a',state='working',display='运行了命令'));self.b.refresh_status()
   self.assertIs(self.b.status_view.rows['b'],second);self.assertEqual(second.current,'正在编辑文件')
   self.assertIs(self.b.findChildren(QuotaSummary)[0],quota)
+ def test_closed_card_updates_latest_status_without_rebuilding_controls(self):
+  b=self.b;b.windows=[dict(name='一周',remaining=80,resetsAt=time.time()+3600)];b.redraw();drain()
+  quota=b.findChildren(QuotaSummary)[0];plot=b.findChildren(TokenPlot)[0]
+  b.hide();drain()
+  self.assertFalse(b.status_view.isVisible());self.assertFalse(b.status_view.isHidden())
+  with patch.object(b,'_redraw_status_card',wraps=b._redraw_status_card) as rebuild:
+   for i in range(12):b.message('关闭时的新状态 '+str(i));drain()
+   self.assertEqual(rebuild.call_count,0)
+  self.assertFalse(b.isVisible());self.assertIs(b.findChildren(QuotaSummary)[0],quota)
+  self.assertIs(b.findChildren(TokenPlot)[0],plot)
+  b.show();drain();self.assertEqual(b.status_view.text(),'关闭时的新状态 11')
+ def test_explicitly_hidden_status_view_still_rebuilds_status_layout(self):
+  b=self.b;b.status_view.hide()
+  with patch.object(b,'_redraw_status_card',wraps=b._redraw_status_card) as rebuild:
+   b.message('恢复状态布局');drain()
+   self.assertEqual(rebuild.call_count,1)
+  self.assertTrue(b.status_view.isVisible());self.assertEqual(b.status_view.text(),'恢复状态布局')
  def test_mini_status_does_not_recreate_island_controls(self):
   self.b.set_mode('mini');self.b.size_transition.complete();drain();island=self.b.island
   self.b.status_indicator.observe(dict(state='working',active=1));self.b.refresh_status();drain()
